@@ -60,7 +60,7 @@ assert "--target obs-frontend-api libobs-opengl" in obs33_builder, (
 )
 
 obs33_workflow = (root / ".github/workflows/obs33-compatibility.yml").read_text()
-assert "myrqyry/obs-plugin-ci/.github/workflows/build.yml@SHARED_PIN" in obs33_workflow
+assert "myrqyry/obs-plugin-ci/.github/workflows/build.yml@d97fd3ff0531454db589c60bdf1d83878304d43c" in obs33_workflow
 
 workflow = (root / ".github/workflows/ci.yml").read_text()
 assert '.deps/lib/cmake/libobs' in workflow, "native tests must reuse the pinned CI SDK"
@@ -89,4 +89,4 @@ assert 'libobs_VERSION VERSION_LESS "32.1.0"' in tests_cmake
 assert "find_package(libobs 32.1 QUIET CONFIG)" not in tests_cmake
 
 # SDK hashes and renderer provisioning are checked by the pinned shared engine.
-assert "engine-revision: SHARED_PIN" in (root / ".github/workflows/obs33-compatibility.yml").read_text()
+assert "engine-revision: d97fd3ff0531454db589c60bdf1d83878304d43c" in (root / ".github/workflows/obs33-compatibility.yml").read_text()

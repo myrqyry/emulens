@@ -16,12 +16,12 @@ concurrency:
 
 jobs:
   build:
-    uses: myrqyry/obs-plugin-ci/.github/workflows/build.yml@SHARED_PIN
+    uses: myrqyry/obs-plugin-ci/.github/workflows/build.yml@d97fd3ff0531454db589c60bdf1d83878304d43c
     with:
       module: emulens
       profile: full
       driver: caller
-      engine-revision: SHARED_PIN
+      engine-revision: d97fd3ff0531454db589c60bdf1d83878304d43c
       retry-safe-engine-artifacts: true
       retry-safe-artifacts: true
       verify-source-payload: true
