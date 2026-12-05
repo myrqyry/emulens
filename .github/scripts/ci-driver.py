@@ -12,6 +12,7 @@ DEFAULT_VERSION = "32.2.0"
 
 
 def run(*args, env=None):
+    print("+", *args, flush=True)
     subprocess.run([str(a) for a in args], check=True, env=env)
 
 def files(root):
@@ -32,6 +33,7 @@ def verify_assets(data):
         raise RuntimeError(f"Installed asset mismatch: {set(actual) ^ set(expected)}")
 
 def prepare_payload(stage, package, target, version):
+    # Explicit packaging ABI policy: new SDK pins do not automatically qualify new layouts.
     if version not in ("32.2.0", "33.0.3"):
         raise ValueError("Unsupported package layout version")
     if target == "linux-x86_64":
@@ -81,7 +83,7 @@ def source_export(root, archive, public_name):
     tracked = subprocess.check_output(["git", "-C", str(ROOT), "ls-files"], text=True).splitlines()
     allowed = [p for p in tracked if p.split("/")[0] not in excluded and Path(p).name not in
                {"AGENTS.md", "ACTIVE_WORK.md", "SESSION-STATE.md"}]
-    run("git", "-C", ROOT, "archive", "--format=tar.gz", "--prefix=" + public_name + "/", "-o", archive, "HEAD", "--", *allowed)
+    run("git", "-C", ROOT, "archive", "--format=tar.gz", f"--prefix={public_name}/", "-o", archive, "HEAD", "--", *allowed)
     run("python3", ROOT / "tests/check_source_archive.py", archive)
 
 def verify_gpu_suite(build, prefix, work, env, minimum):

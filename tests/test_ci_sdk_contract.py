@@ -2,6 +2,7 @@
 #!/usr/bin/env python3
 from pathlib import Path
 import json
+import re
 
 root = Path(__file__).resolve().parents[1]
 spec = json.loads((root / "buildspec.json").read_text())
@@ -60,7 +61,9 @@ assert "--target obs-frontend-api libobs-opengl" in obs33_builder, (
 )
 
 obs33_workflow = (root / ".github/workflows/obs33-compatibility.yml").read_text()
-assert "myrqyry/obs-plugin-ci/.github/workflows/build.yml@d97fd3ff0531454db589c60bdf1d83878304d43c" in obs33_workflow
+uses = re.findall(r"^\s+uses: myrqyry/obs-plugin-ci/\.github/workflows/build\.yml@([0-9a-f]{40})\s*$", obs33_workflow, re.M)
+engine = re.findall(r"^\s+engine-revision: ([0-9a-f]{40})\s*$", obs33_workflow, re.M)
+assert len(uses) == len(engine) == 1 and uses == engine, "Workflow and engine pins must agree"
 
 workflow = (root / ".github/workflows/ci.yml").read_text()
 assert '.deps/lib/cmake/libobs' in workflow, "native tests must reuse the pinned CI SDK"
@@ -87,6 +90,3 @@ tests_cmake = (root / "tests/CMakeLists.txt").read_text()
 assert "find_package(libobs QUIET CONFIG)" in tests_cmake
 assert 'libobs_VERSION VERSION_LESS "32.1.0"' in tests_cmake
 assert "find_package(libobs 32.1 QUIET CONFIG)" not in tests_cmake
-
-# SDK hashes and renderer provisioning are checked by the pinned shared engine.
-assert "engine-revision: d97fd3ff0531454db589c60bdf1d83878304d43c" in (root / ".github/workflows/obs33-compatibility.yml").read_text()

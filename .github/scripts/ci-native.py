@@ -1,6 +1,7 @@
 """Plugin requirements for the shared native and Linux CI adapters."""
 import importlib.util
 from pathlib import Path
+# Pinned shared adapter contract: verify_payload(stage, module, target, version, assets, license_bytes) -> Path.
 from native_caller import verify_payload
 
 spec = importlib.util.spec_from_file_location("project_payload", Path(__file__).with_name("ci-driver.py"))

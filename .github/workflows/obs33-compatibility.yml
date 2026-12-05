@@ -21,6 +21,7 @@ jobs:
       module: emulens
       profile: full
       driver: caller
+      # Intentional: reusable workflow ref and restored engine must match.
       engine-revision: d97fd3ff0531454db589c60bdf1d83878304d43c
       retry-safe-engine-artifacts: true
       retry-safe-artifacts: true
