@@ -16,10 +16,14 @@ concurrency:
 
 jobs:
   build:
-    uses: myrqyry/obs-plugin-ci/.github/workflows/build.yml@70ce37b1015df80478f8ed559f5c88bf4007233f
+    uses: myrqyry/obs-plugin-ci/.github/workflows/build.yml@SHARED_PIN
     with:
       module: emulens
       profile: full
       driver: caller
+      engine-revision: SHARED_PIN
+      retry-safe-engine-artifacts: true
+      retry-safe-artifacts: true
+      verify-source-payload: true
       minimum-tests: 56
       source-package: true

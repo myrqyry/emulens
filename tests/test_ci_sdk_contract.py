@@ -60,7 +60,7 @@ assert "--target obs-frontend-api libobs-opengl" in obs33_builder, (
 )
 
 obs33_workflow = (root / ".github/workflows/obs33-compatibility.yml").read_text()
-assert "myrqyry/obs-plugin-ci/.github/workflows/build.yml@70ce37b1015df80478f8ed559f5c88bf4007233f" in obs33_workflow
+assert "myrqyry/obs-plugin-ci/.github/workflows/build.yml@SHARED_PIN" in obs33_workflow
 
 workflow = (root / ".github/workflows/ci.yml").read_text()
 assert '.deps/lib/cmake/libobs' in workflow, "native tests must reuse the pinned CI SDK"
@@ -71,12 +71,8 @@ assert workflow.count("runs-on: ubuntu-24.04") >= 3
 obs33_workflow = (root / ".github/workflows/obs33-compatibility.yml").read_text()
 assert "profile: full" in obs33_workflow
 assert "driver: caller" in obs33_workflow
-assert "minimum-tests: 54" in obs33_workflow
+assert "minimum-tests: 56" in obs33_workflow
 assert "source-package: true" in obs33_workflow
-pins = json.loads((root / ".github/scripts/obs-sdk-pins.json").read_text())
-assert pins["32.2.0"]["source_sha256"] == "c333e4a7d5c4a94c7bb4833f046368e0ac5e981fb3964ca4981b23be1dfbda4a"
-assert pins["33.0.3"]["source_sha256"] == "b0eff217a972e1dd9951ce24d66595c723dde847461b16de07eb33d75ec34659"
-assert "libobs-opengl" in (root / ".github/scripts/prepare-obs32-sdk.sh").read_text()
 windows_helpers = (root / "cmake/windows/helpers.cmake").read_text()
 assert 'DESTINATION "${target}/bin/64bit"' in windows_helpers
 assert 'DESTINATION "${target}"' in windows_helpers
@@ -91,3 +87,6 @@ tests_cmake = (root / "tests/CMakeLists.txt").read_text()
 assert "find_package(libobs QUIET CONFIG)" in tests_cmake
 assert 'libobs_VERSION VERSION_LESS "32.1.0"' in tests_cmake
 assert "find_package(libobs 32.1 QUIET CONFIG)" not in tests_cmake
+
+# SDK hashes and renderer provisioning are checked by the pinned shared engine.
+assert "engine-revision: SHARED_PIN" in (root / ".github/workflows/obs33-compatibility.yml").read_text()
