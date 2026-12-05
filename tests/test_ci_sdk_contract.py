@@ -2,6 +2,7 @@
 #!/usr/bin/env python3
 from pathlib import Path
 import json
+import re
 
 root = Path(__file__).resolve().parents[1]
 spec = json.loads((root / "buildspec.json").read_text())
@@ -60,7 +61,9 @@ assert "--target obs-frontend-api libobs-opengl" in obs33_builder, (
 )
 
 obs33_workflow = (root / ".github/workflows/obs33-compatibility.yml").read_text()
-assert "myrqyry/obs-plugin-ci/.github/workflows/build.yml@70ce37b1015df80478f8ed559f5c88bf4007233f" in obs33_workflow
+uses = re.findall(r"^\s+uses: myrqyry/obs-plugin-ci/\.github/workflows/build\.yml@([0-9a-f]{40})\s*$", obs33_workflow, re.M)
+engine = re.findall(r"^\s+engine-revision: ([0-9a-f]{40})\s*$", obs33_workflow, re.M)
+assert len(uses) == len(engine) == 1 and uses == engine, "Workflow and engine pins must agree"
 
 workflow = (root / ".github/workflows/ci.yml").read_text()
 assert '.deps/lib/cmake/libobs' in workflow, "native tests must reuse the pinned CI SDK"
@@ -71,12 +74,8 @@ assert workflow.count("runs-on: ubuntu-24.04") >= 3
 obs33_workflow = (root / ".github/workflows/obs33-compatibility.yml").read_text()
 assert "profile: full" in obs33_workflow
 assert "driver: caller" in obs33_workflow
-assert "minimum-tests: 54" in obs33_workflow
+assert "minimum-tests: 56" in obs33_workflow
 assert "source-package: true" in obs33_workflow
-pins = json.loads((root / ".github/scripts/obs-sdk-pins.json").read_text())
-assert pins["32.2.0"]["source_sha256"] == "c333e4a7d5c4a94c7bb4833f046368e0ac5e981fb3964ca4981b23be1dfbda4a"
-assert pins["33.0.3"]["source_sha256"] == "b0eff217a972e1dd9951ce24d66595c723dde847461b16de07eb33d75ec34659"
-assert "libobs-opengl" in (root / ".github/scripts/prepare-obs32-sdk.sh").read_text()
 windows_helpers = (root / "cmake/windows/helpers.cmake").read_text()
 assert 'DESTINATION "${target}/bin/64bit"' in windows_helpers
 assert 'DESTINATION "${target}"' in windows_helpers

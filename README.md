@@ -371,3 +371,12 @@ emulens is licensed under the GNU General Public License version 2 or later
 Developed for the OBS Studio community.
 
 Film Grit includes an opt-in, highlight-driven film-halation control and Halation Stock preset. Existing Grit presets retain their appearance (halation off).
+
+### Shared CI qualification candidate
+
+The OBS32/33 compatibility workflow uses the shared engine at [`d97fd3f`](https://github.com/myrqyry/obs-plugin-ci/commit/d97fd3ff0531454db589c60bdf1d83878304d43c)
+for SDK provisioning, compilation, staging verification and archive
+readback. Project-specific rendering/functional gates, asset rules and
+source selection remain in the small caller hooks. The original OBS31
+workflow remains available until the replacement is qualified. This
+candidate needs hosted qualification on Windows and macOS as well as Linux.
