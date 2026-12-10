@@ -380,3 +380,7 @@ readback. Project-specific rendering/functional gates, asset rules and
 source selection remain in the small caller hooks. The original OBS31
 workflow remains available until the replacement is qualified. This
 candidate needs hosted qualification on Windows and macOS as well as Linux.
+
+### Release candidates
+
+Use **Audit release candidate** to verify the exact successful shared CI artifacts without publishing. **Prepare release draft** creates a draft pre-release only after explicit redistribution review. Native runtime and ABI verification remain separate.
