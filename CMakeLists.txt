@@ -22,6 +22,7 @@ include(helpers)
 set(CORE_SOURCES
     src/plugin-main.c
     src/lens-core.c
+    src/audio-optics.cpp
     src/lens-ui.c
     src/obs-utils.c
 )

@@ -372,6 +372,7 @@ set(STRATEGY_SOURCES
 
 set(PLUGIN_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/../src/lens-core.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src/audio-optics.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../src/lens-ui.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../src/obs-utils.c
     ${STRATEGY_SOURCES}
@@ -521,6 +522,13 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
             "$<TARGET_FILE:test_halation_gpu>" "${CMAKE_CURRENT_SOURCE_DIR}/../data/emulens.effect"
             "$<TARGET_FILE:emulens>" "${CMAKE_CURRENT_SOURCE_DIR}/../data")
         set_tests_properties(HalationGpuRenderTest PROPERTIES TIMEOUT 30)
+        add_executable(test_audio_optics_gpu test_audio_optics_gpu.cpp)
+        target_include_directories(test_audio_optics_gpu PRIVATE ${OBS_INCLUDE_DIRS})
+        target_link_libraries(test_audio_optics_gpu PRIVATE ${OBS_LIBRARIES})
+        add_test(NAME AudioOpticsGpuRenderTest COMMAND ${EMULENS_XVFB_RUN} -a
+            "$<TARGET_FILE:test_audio_optics_gpu>" "$<TARGET_FILE:emulens>"
+            "${CMAKE_CURRENT_SOURCE_DIR}/../data")
+        set_tests_properties(AudioOpticsGpuRenderTest PROPERTIES TIMEOUT 60)
         add_executable(test_recovered_optics_gpu test_recovered_optics_gpu.cpp)
         target_include_directories(test_recovered_optics_gpu PRIVATE ${OBS_INCLUDE_DIRS})
         target_link_libraries(test_recovered_optics_gpu PRIVATE ${OBS_LIBRARIES})

@@ -59,8 +59,8 @@ def check():
         errors.append("Missing critical_params_valid skip guard")
 
     # 6. get_input_source (formerly capture_input_texture) bails out if
-    # gs_texrender_begin fails.
-    if re.search(r'gs_texrender_begin\(filter->input_texrender', text):
+    # gs_texrender_begin_with_color_space fails.
+    if re.search(r'if\s*\(!gs_texrender_begin_with_color_space\(filter->input_texrender[\s\S]*?\)\)\s*return false;', text):
         print("  PASS: get_input_source guards texrender_begin")
     else:
         errors.append("get_input_source missing texrender_begin guard")

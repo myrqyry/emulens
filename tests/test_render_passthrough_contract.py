@@ -34,6 +34,7 @@ TRIVIAL_STRATEGIES = [
 PASSTHROUGH_MARKERS = [
     "gs_texrender_reset(",
     "gs_texrender_begin(",
+    "gs_texrender_begin_with_color_space(",
     "gs_clear(GS_CLEAR_COLOR",
     "bind_common_parameters(",
     "lens_run_technique_quad(",

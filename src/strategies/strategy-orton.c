@@ -66,7 +66,8 @@ gs_texture_t *orton_render(struct lens_data *filter, gs_effect_t *effect,
   }
 
   gs_texrender_reset(output_buf);
-  if (!gs_texrender_begin(output_buf, width, height)) {
+  if (!gs_texrender_begin_with_color_space(output_buf, width, height,
+                                           filter->allocated_space)) {
     EMULENS_LOG(LOG_DEBUG, "orton: output texrender begin failed");
     return NULL;
   }

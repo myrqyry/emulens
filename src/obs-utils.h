@@ -43,10 +43,9 @@ void set_blending_parameters(void);
  *
  * This filter uses OBS_SOURCE_CUSTOM_DRAW, so we manage our own
  * texrender pipeline. The upstream source is rendered directly into
- * input_texrender at the given dimensions. Color-space propagation
- * is handled via the video_get_color_space callback on the filter
- * info struct (see lens_get_color_space in lens-core.c), which
- * forwards to the parent source.
+ * input_texrender at the given dimensions and current destination color
+ * space. The filter negotiates its output space with OBS; internal
+ * passes preserve that space and select a matching texture format.
  *
  * Returns true if the input texture was captured; false if the
  * filter context is invalid or the texrender begin failed.
@@ -77,7 +76,8 @@ render_passthrough_to_texrender(gs_texrender_t *output_buf,
     return NULL;
 
   gs_texrender_reset(output_buf);
-  if (!gs_texrender_begin(output_buf, width, height))
+  if (!gs_texrender_begin_with_color_space(output_buf, width, height,
+                                           filter->allocated_space))
     return NULL;
 
   /*

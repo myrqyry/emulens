@@ -33,6 +33,7 @@ void leak_update(struct lens_data *filter, obs_data_t *settings) {
   SET_CLAMPED_DOUBLE(filter->mode_params.leak.scale, settings, P_LEAK_SCALE,
                      0.1f, 20.0f);
   uint32_t c_val = (uint32_t)obs_data_get_int(settings, P_LEAK_COLOR);
+  c_val = emulens_artwork_mix(c_val, filter->artwork_rgb, filter->artwork_amount);
   struct vec4 _c_vec_color;
   emulens_color_to_vec4(&_c_vec_color, c_val);
   SET_PARAM_VEC4(filter->mode_params.leak.color, &_c_vec_color);

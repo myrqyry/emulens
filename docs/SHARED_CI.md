@@ -8,7 +8,7 @@ existing OBS32.1.0 minimum-version baseline. Both pipelines run during
 qualification. No release is published.
 
 Linux builds the pinned SDK with OpenGL, runs the nested CTest suite
-(minimum 54 cases, mandatory named GPU/optical and memory tests, only the
+(minimum 57 cases, mandatory named GPU/optical and memory tests, only the
 pre-existing optional obspython skip), checks rundir and stages the real
 module. Native Windows and macOS build against pinned native SDKs; they
 do not yet run the Linux-specific OpenGL CTest suite. Native SDK bootstrap

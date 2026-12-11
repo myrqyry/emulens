@@ -216,6 +216,8 @@ gs_texture_t *handheld_render(struct lens_data *filter, gs_effect_t *effect,
   target_y += step_impact * pos_amp * step_amp * 0.80f;
   target_y += correction_y * pos_amp * correction_amp * 0.50f;
   target_y += tremor_y * pos_amp * tremor_amp * 0.12f;
+  // A bounded vertical impact adds to, rather than scales, manual motion.
+  target_y += 0.035f * filter->audio_onset;
   vec2_set(&target_offset, target_x / aspect, target_y);
 
   float target_rot_deg = handheld_signed_noise(rot_t, 9.8f) * rot_amp;
@@ -318,7 +320,8 @@ gs_texture_t *handheld_render(struct lens_data *filter, gs_effect_t *effect,
   gs_texture_t *tex_to_use = source_tex;
 
   gs_texrender_reset(output_buf);
-  if (!gs_texrender_begin(output_buf, width, height)) {
+  if (!gs_texrender_begin_with_color_space(output_buf, width, height,
+                                           filter->allocated_space)) {
     EMULENS_LOG(LOG_DEBUG, "handheld: output texrender begin failed");
     return NULL;
   }

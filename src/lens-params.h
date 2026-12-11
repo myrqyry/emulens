@@ -397,6 +397,17 @@ static inline void emulens_color_to_vec4(struct vec4 *out, uint32_t rgba_le) {
     out->w = (float)bytes[3] / 255.0f;
 }
 
+// Mix in the provider's encoded sRGB bytes, preserving the manual alpha.
+static inline uint32_t emulens_artwork_mix(uint32_t base,uint32_t rgb,unsigned amount) {
+    if(amount>100)amount=100;
+    uint32_t out=base&0xff000000u;
+    for(unsigned shift=0;shift<24;shift+=8){
+        unsigned a=(base>>shift)&255u,b=(rgb>>shift)&255u;
+        out|=((a*(100-amount)+b*amount+50)/100)<<shift;
+    }
+    return out;
+}
+
 // Null-safe parameter setters with runtime validation
 // We don't use token pasting for the warning flag to avoid macro complexity
 // errors

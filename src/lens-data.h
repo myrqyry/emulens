@@ -2,6 +2,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include "audio-optics.h"
 
 // Portable atomic helpers: C11 <stdatomic.h> in C, GCC builtins in C++
 // (C++ test compilation can't include <atomic> inside extern "C" {})
@@ -424,9 +425,29 @@ struct lens_data {
   pthread_mutex_t settings_mutex;
   pthread_mutex_t render_mutex;
 
+  // Route configuration and publication under settings_mutex.
+  char audio_source[128], audio_filter[256];
+  uint64_t audio_generation, audio_next_poll;
+  bool audio_pending;
+  int audio_mode, audio_band, audio_depth;
+  struct audio_optics_frame audio_frame;
+  char artwork_source[128];
+  int artwork_role, artwork_strength;
+  synapse_artwork_palette_v1 artwork_frame;
+  // Render-owned packed RGB and blend percentage; never changes settings.
+  uint32_t artwork_rgb;
+  unsigned artwork_amount;
+  // Render-owned positive onset, already scaled by user depth.
+  float audio_onset;
+
   // Allocated Dimensions (placed here to avoid memory corruption from unions)
   uint32_t allocated_width;
   uint32_t allocated_height;
+  enum gs_color_space allocated_space;
+  int allocated_mode;
+  emulens_atomic_i64 owned_color_bytes; // Last graphics-owned allocation snapshot
+  emulens_atomic_i64 mode_reused_targets; // Common backing retained on compatible mode switch
+  bool history_needs_clear;
   emulens_atomic_int last_source_width;
   emulens_atomic_int last_source_height;
   emulens_atomic_int source_miss_count; // staleness counter for cached source dimensions

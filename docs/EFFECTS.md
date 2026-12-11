@@ -130,5 +130,44 @@ values, with halation disabled. The new Halation Stock preset enables it.
 Linux OBS/OpenGL tests exercise these effects through actual filter settings
 and captured pixel output, including disabled identity, threshold suppression,
 clear-region preservation, radius response and no opaque-fixture alpha changes.
-Physical lens calibration, HDR, transparent-source edge behavior, sustained
-GPU timing and other graphics backends are not yet qualified.
+The native render pipeline now retains the OBS destination color space and
+uses floating-point intermediates for high-precision SDR and HDR. An actual
+OpenGL pixel regression verifies exact neutral Diffusion output in scRGB
+(including values above SDR white) and high-precision SDR, including format
+changes at a fixed resolution. This is not a claim of complete HDR effect
+qualification: active artistic effects may intentionally clamp or reshape
+highlights. Physical lens calibration, per-effect HDR behavior, simultaneous
+mixed-color-space outputs, transparent-source edge behavior, sustained GPU
+timing and other graphics backends are not yet qualified.
+
+
+## Audio-reactive optics
+
+Handheld, Starburst and Vidicon expose an **Audio reaction** group. On
+an audio input, add HyperDSP Transient (broadband or multiband). In the
+optics filter select the audio input, its named transient filter, the
+response band and reaction strength. All selects the strongest positive
+onset in multiband mode and also works with broadband Transient. Low,
+Mid and High require multiband telemetry.
+
+- Handheld adds a bounded vertical camera impact (up to 3.5% of frame
+  height before the existing inertia model), without replacing manual drift.
+- Starburst adds up to 2 intensity units to the existing diffraction
+  response, respecting its normal bounds.
+- Vidicon moves trail decay toward 0.95 on positive onsets, preserving
+  higher manual values and never creating the permanent hold endpoint.
+
+No input is selected by default. Zero strength, missing/disabled
+providers, stale data (500 ms), wrong band kind and invalid frames
+restore the manual response. Handheld inertia and existing tube history
+can settle naturally. The parent audio source is stored by UUID; a filter
+rename requires reselecting the filter. Presets and saved optical
+parameters are not rewritten by live modulation.
+
+The optional local integration reuses the Synapse header-only HyperDSP
+v1 reader, identical to the Framerot copy. There is no extra analyzer
+or load-time HyperDSP dependency. One pending asynchronous task per
+instance polls at up to about 30 Hz; copied results are applied at
+render rate, not sample-clock scheduled. Real OBS/OpenGL tests exercise
+rendered output and fallback for all three modes. Sustained stream
+performance and Windows/macOS runtime remain unqualified.

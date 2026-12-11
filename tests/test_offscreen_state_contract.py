@@ -9,7 +9,7 @@ errors=[]
 for token in (
     "set_blending_parameters();",
     "gs_blend_state_pop();",
-    "gs_texrender_begin(output_buf",
+    "gs_texrender_begin_with_color_space(output_buf",
     "gs_texrender_end(output_buf)",
 ):
     if token not in body:

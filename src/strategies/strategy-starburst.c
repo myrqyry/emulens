@@ -27,8 +27,9 @@ void starburst_cache(struct lens_data *filter, gs_effect_t *effect) {
 void starburst_update(struct lens_data *filter, obs_data_t *settings) {
   SET_CLAMPED_DOUBLE(filter->mode_params.starburst.threshold, settings,
                      P_SB_THRESHOLD, SB_THRESHOLD_MIN, SB_THRESHOLD_MAX);
-  SET_CLAMPED_DOUBLE(filter->mode_params.starburst.intensity, settings,
-                     P_SB_INTENSITY, SB_INTENSITY_MIN, SB_INTENSITY_MAX);
+  SET_PARAM_FLOAT(filter->mode_params.starburst.intensity,
+      clamp_float((float)obs_data_get_double(settings,P_SB_INTENSITY)+
+                  2.f*filter->audio_onset,SB_INTENSITY_MIN,SB_INTENSITY_MAX));
   SET_CLAMPED_DOUBLE(filter->mode_params.starburst.points, settings,
                      P_SB_POINTS, 2.0f, 16.0f);
   SET_CLAMPED_DOUBLE(filter->mode_params.starburst.ray_length, settings,
@@ -40,6 +41,7 @@ void starburst_update(struct lens_data *filter, obs_data_t *settings) {
   SET_BOOL_AS_FLOAT(filter->mode_params.starburst.colorize, settings,
                     P_SB_COLORIZE);
   uint32_t c_val = (uint32_t)obs_data_get_int(settings, P_SB_COLOR);
+  c_val = emulens_artwork_mix(c_val, filter->artwork_rgb, filter->artwork_amount);
   struct vec4 _c_vec_color;
   emulens_color_to_vec4(&_c_vec_color, c_val);
   SET_PARAM_VEC4(filter->mode_params.starburst.color, &_c_vec_color);

@@ -175,7 +175,8 @@ gs_texture_t *vidicon_render(struct lens_data *filter, gs_effect_t *effect,
 
   // === PASS 1: Generate new trails ===
   gs_texrender_reset(trail_buf);
-  if (!gs_texrender_begin(trail_buf, width, height)) {
+  if (!gs_texrender_begin_with_color_space(trail_buf, width, height,
+                                           filter->allocated_space)) {
     EMULENS_LOG(LOG_DEBUG, "vidicon: trail texrender begin failed");
     return NULL;
   }
@@ -205,6 +206,9 @@ gs_texture_t *vidicon_render(struct lens_data *filter, gs_effect_t *effect,
   filter->runtime_state.vidicon.prev_elapsed_sec = elapsed_sec;
 
   float user_decay = filter->runtime_state.vidicon.user_decay;
+  // Never promote a temporary audio impulse into the permanent hold endpoint.
+  if(user_decay<0.95f)
+    user_decay += (0.95f-user_decay)*filter->audio_onset;
   float frame_decay = 0.0f;
   if (user_decay >= 0.001f) {
     float nominal_60hz_decay = vidicon_nominal_60hz_decay(user_decay);
@@ -235,7 +239,8 @@ gs_texture_t *vidicon_render(struct lens_data *filter, gs_effect_t *effect,
 
   // === PASS 2: Composite final look ===
   gs_texrender_reset(filter->output_texrender);
-  if (!gs_texrender_begin(filter->output_texrender, width, height)) {
+  if (!gs_texrender_begin_with_color_space(filter->output_texrender, width, height,
+                                           filter->allocated_space)) {
     EMULENS_LOG(LOG_DEBUG, "vidicon: composite texrender begin failed");
     return NULL;
   }

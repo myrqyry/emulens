@@ -223,6 +223,77 @@ static enum emulens_mode mode_from_settings(obs_data_t *settings) {
   return (enum emulens_mode)selected_mode;
 }
 
+static bool audio_optics_visible(enum emulens_mode mode) {
+  return mode==MODE_HANDHELD||mode==MODE_STARBURST||mode==MODE_VIDICON;
+}
+static bool audio_source_item(void *data,obs_source_t *source) {
+  const char *uuid=obs_source_get_uuid(source);
+  if(uuid&&(obs_source_get_output_flags(source)&OBS_SOURCE_AUDIO))
+    obs_property_list_add_string(data,obs_source_get_name(source),uuid);
+  return true;
+}
+static void audio_filter_item(obs_source_t *parent,obs_source_t *filter,void *data) {
+  UNUSED_PARAMETER(parent);
+  const char *id=obs_source_get_unversioned_id(filter);
+  if(id&&strcmp(id,"hyperdsp_transient_filter")==0)
+    obs_property_list_add_string(data,obs_source_get_name(filter),obs_source_get_name(filter));
+}
+static bool audio_source_changed(obs_properties_t *props,obs_property_t *p,obs_data_t *settings) {
+  UNUSED_PARAMETER(p);
+  obs_property_t *list=obs_properties_get(props,"audio_filter");
+  if(!list)return false;
+  obs_property_list_clear(list);
+  const char *uuid=obs_data_get_string(settings,"audio_source");
+  obs_source_t *parent=uuid[0]?obs_get_source_by_uuid(uuid):NULL;
+  if(parent){obs_source_enum_filters(parent,audio_filter_item,list);obs_source_release(parent);}
+  return true;
+}
+static void add_audio_optics_properties(obs_properties_t *props) {
+  obs_properties_t *group=obs_properties_create();
+  obs_property_t *source=obs_properties_add_list(group,"audio_source",
+    obs_module_text("AudioModSource"),OBS_COMBO_TYPE_LIST,OBS_COMBO_FORMAT_STRING);
+  obs_property_list_add_string(source,obs_module_text("AudioModNone"),"");
+  obs_enum_sources(audio_source_item,source);
+  obs_property_set_modified_callback(source,audio_source_changed);
+  obs_properties_add_list(group,"audio_filter",obs_module_text("AudioModFilter"),
+    OBS_COMBO_TYPE_EDITABLE,OBS_COMBO_FORMAT_STRING);
+  obs_property_t *band=obs_properties_add_list(group,"audio_band",obs_module_text("AudioModBand"),
+    OBS_COMBO_TYPE_LIST,OBS_COMBO_FORMAT_INT);
+  const char *names[]={"AudioModAll","AudioModLow","AudioModMid","AudioModHigh"};
+  for(int i=0;i<4;++i)obs_property_list_add_int(band,obs_module_text(names[i]),i);
+  obs_property_t *depth=obs_properties_add_int_slider(group,"audio_depth",
+    obs_module_text("AudioModDepth"),0,100,1);
+  obs_property_int_set_suffix(depth,"%");
+  obs_property_set_long_description(depth,obs_module_text("AudioModTooltip"));
+  obs_properties_add_group(props,"group_audio_optics",obs_module_text("AudioModGroup"),OBS_GROUP_NORMAL,group);
+}
+
+static bool artwork_optics_visible(enum emulens_mode mode) {
+  return mode==MODE_STARBURST||mode==MODE_LEAK||mode==MODE_BLOOM;
+}
+static bool artwork_source_item(void *data,obs_source_t *source) {
+  const char *id=obs_source_get_id(source),*uuid=obs_source_get_uuid(source);
+  if(id&&uuid&&!obs_source_removed(source)&&!strcmp(id,"jkps.key-overlay"))
+    obs_property_list_add_string(data,obs_source_get_name(source),uuid);
+  return true;
+}
+static void add_artwork_optics_properties(obs_properties_t *props) {
+  obs_properties_t *group=obs_properties_create();
+  obs_property_t *source=obs_properties_add_list(group,"artwork_palette_source",
+    obs_module_text("ArtworkPaletteSource"),OBS_COMBO_TYPE_LIST,OBS_COMBO_FORMAT_STRING);
+  obs_property_list_add_string(source,obs_module_text("ArtworkPaletteNone"),"");
+  obs_enum_sources(artwork_source_item,source);
+  obs_property_t *role=obs_properties_add_list(group,"artwork_palette_role",
+    obs_module_text("ArtworkPaletteRole"),OBS_COMBO_TYPE_LIST,OBS_COMBO_FORMAT_INT);
+  const char *names[]={"ArtworkAccent","ArtworkSurface","ArtworkSecondary","ArtworkThemeAccent","ArtworkHighlight","ArtworkText"};
+  for(int i=0;i<SYNAPSE_ARTWORK_COLOR_COUNT;++i)obs_property_list_add_int(role,obs_module_text(names[i]),i);
+  obs_property_t *strength=obs_properties_add_int_slider(group,"artwork_palette_strength",
+    obs_module_text("ArtworkPaletteStrength"),0,100,1);
+  obs_property_int_set_suffix(strength,"%");
+  obs_property_set_long_description(strength,obs_module_text("ArtworkPaletteTooltip"));
+  obs_properties_add_group(props,"group_artwork_palette",obs_module_text("ArtworkPaletteGroup"),OBS_GROUP_NORMAL,group);
+}
+
 static bool effect_mode_modified(obs_properties_t *props, obs_property_t *p,
                                  obs_data_t *settings) {
   UNUSED_PARAMETER(p);
@@ -234,6 +305,10 @@ static bool effect_mode_modified(obs_properties_t *props, obs_property_t *p,
       obs_property_set_visible(group, i == (int)selected_mode);
   }
 
+  obs_property_t *audio_group=obs_properties_get(props,"group_audio_optics");
+  if(audio_group)obs_property_set_visible(audio_group,audio_optics_visible(selected_mode));
+  obs_property_t *artwork_group=obs_properties_get(props,"group_artwork_palette");
+  if(artwork_group)obs_property_set_visible(artwork_group,artwork_optics_visible(selected_mode));
   obs_property_t *presets_prop = obs_properties_get(props, UI_PRESET_LIST);
   if (presets_prop) {
     obs_property_list_clear(presets_prop);
@@ -286,6 +361,9 @@ obs_properties_t *emulens_properties(void *data) {
   EMULENS_MODES
 #undef X
 
+  add_audio_optics_properties(props);
+  add_artwork_optics_properties(props);
+
   // Initialize visibility and presets for active mode
   enum emulens_mode selected_mode = MODE_VIDICON;
   struct lens_data *filter = data;
@@ -307,7 +385,16 @@ obs_properties_t *emulens_properties(void *data) {
     populate_preset_entries(presets_prop, (int)selected_mode);
   }
 
+  obs_property_set_visible(obs_properties_get(props,"group_audio_optics"),audio_optics_visible(selected_mode));
+  obs_property_set_visible(obs_properties_get(props,"group_artwork_palette"),artwork_optics_visible(selected_mode));
   if (init_settings) {
+    obs_property_t *list=obs_properties_get(props,"artwork_palette_source");
+    const char *saved=obs_data_get_string(init_settings,"artwork_palette_source");
+    bool listed=false;
+    for(size_t i=0;list&&i<obs_property_list_item_count(list);++i)
+      if(!strcmp(saved,obs_property_list_item_string(list,i)))listed=true;
+    if(list&&*saved&&!listed)obs_property_list_add_string(list,obs_module_text("ArtworkPaletteMissing"),saved);
+    audio_source_changed(props,NULL,init_settings);
     refresh_bool_visibility(props, init_settings);
     obs_data_release(init_settings);
   }
@@ -318,6 +405,13 @@ obs_properties_t *emulens_properties(void *data) {
 void emulens_get_defaults(obs_data_t *settings) {
   obs_data_set_default_int(settings, UI_MODE, MODE_VIDICON);
   obs_data_set_default_string(settings, UI_PRESET_LIST, "");
+  obs_data_set_default_string(settings,"audio_source","");
+  obs_data_set_default_string(settings,"audio_filter","HyperDSP Transient");
+  obs_data_set_default_int(settings,"audio_band",0);
+  obs_data_set_default_int(settings,"audio_depth",50);
+  obs_data_set_default_string(settings,"artwork_palette_source","");
+  obs_data_set_default_int(settings,"artwork_palette_role",0);
+  obs_data_set_default_int(settings,"artwork_palette_strength",100);
   for (int i = 0; i < NUM_MODES; i++) {
     if (strategies[i].get_defaults)
       strategies[i].get_defaults(settings);

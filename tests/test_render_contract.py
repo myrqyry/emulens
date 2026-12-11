@@ -274,7 +274,7 @@ def check_vidicon_output_reset():
     body = extract_function_body(text, "vidicon_render")
 
     reset_pos = body.find("gs_texrender_reset(filter->output_texrender)")
-    begin_pos = body.find("gs_texrender_begin(filter->output_texrender")
+    begin_pos = body.find("gs_texrender_begin_with_color_space(filter->output_texrender")
     if reset_pos < 0 or begin_pos < 0 or reset_pos > begin_pos:
         errors.append(
             "vidicon_render must reset output_texrender before its composite "

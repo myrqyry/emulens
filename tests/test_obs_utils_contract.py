@@ -38,7 +38,7 @@ def main():
 
     body = m.group("body")
     required = (
-        "gs_texrender_begin(filter->input_texrender",
+        "gs_texrender_begin_with_color_space(filter->input_texrender",
         "obs_filter_get_target(filter->context)",
         "obs_filter_get_parent(filter->context)",
         "obs_source_get_output_flags(parent)",

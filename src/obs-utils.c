@@ -50,7 +50,8 @@ bool get_input_source(struct lens_data *filter, uint32_t width,
   }
 
   gs_texrender_reset(filter->input_texrender);
-  if (!gs_texrender_begin(filter->input_texrender, width, height))
+  if (!gs_texrender_begin_with_color_space(filter->input_texrender, width, height,
+                                           filter->allocated_space))
     return false;
 
   struct vec4 clear_color = {0};

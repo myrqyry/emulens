@@ -2,6 +2,7 @@
 #include "obs-utils.h"
 #include "strategies/strategies.h"
 #include <string.h>
+#include <stdio.h>
 // Lifecycle - Handled in plugin-main.c
 
 static inline uint32_t xorshift32(uint32_t *state) {
@@ -101,7 +102,8 @@ gs_texture_t *apply_gaussian_blur(struct lens_data *filter, gs_texture_t *tex,
   // H Pass — use bind_common_parameters for consistency with the V pass
   // so elapsed_time, noise_tex, and uv_pixel_interval are seeded the same way.
   gs_texrender_reset(filter->blur_h_buffer);
-  if (!gs_texrender_begin(filter->blur_h_buffer, w, h)) {
+  if (!gs_texrender_begin_with_color_space(filter->blur_h_buffer, w, h,
+                                           filter->allocated_space)) {
     return tex;
   }
 
@@ -130,7 +132,8 @@ gs_texture_t *apply_gaussian_blur(struct lens_data *filter, gs_texture_t *tex,
               (void *)filter->blur_v_buffer,
               (void *)gs_texrender_get_texture(filter->blur_v_buffer), w, h);
 #endif
-  if (!gs_texrender_begin(filter->blur_v_buffer, w, h)) {
+  if (!gs_texrender_begin_with_color_space(filter->blur_v_buffer, w, h,
+                                           filter->allocated_space)) {
     return tex;
   }
 
@@ -260,7 +263,6 @@ static const char *lens_get_name(void *unused) {
   return "emulens";
 }
 
-static void clear_all_shared_texrenders(struct lens_data *filter);
 
 /*
  * Early Vidicon revisions wrote a very different set of explicit values into
@@ -366,6 +368,22 @@ static void lens_update(void *data, obs_data_t *settings) {
   if (filter->cached_settings)
     obs_data_release(filter->cached_settings);
   filter->cached_settings = settings_copy;
+  snprintf(filter->audio_source,sizeof(filter->audio_source),"%s",obs_data_get_string(settings_copy,"audio_source"));
+  snprintf(filter->audio_filter,sizeof(filter->audio_filter),"%s",obs_data_get_string(settings_copy,"audio_filter"));
+  const int64_t depth=obs_data_get_int(settings_copy,"audio_depth");
+  const int64_t band=obs_data_get_int(settings_copy,"audio_band");
+  filter->audio_depth=depth<0?0:depth>100?100:(int)depth;
+  filter->audio_band=band<0||band>3?0:(int)band;
+  filter->audio_mode=new_mode;
+  snprintf(filter->artwork_source,sizeof(filter->artwork_source),"%s",obs_data_get_string(settings_copy,"artwork_palette_source"));
+  const int64_t role=obs_data_get_int(settings_copy,"artwork_palette_role");
+  const int64_t strength=obs_data_get_int(settings_copy,"artwork_palette_strength");
+  filter->artwork_role=role>=0&&role<SYNAPSE_ARTWORK_COLOR_COUNT?(int)role:0;
+  filter->artwork_strength=strength<0?0:strength>100?100:(int)strength;
+  filter->artwork_frame.timestamp_ns=0;
+  ++filter->audio_generation;
+  filter->audio_frame.stamp=0;
+  filter->audio_next_poll=0;
   pthread_mutex_unlock(&filter->settings_mutex);
 
   if (atomic_load_explicit(&filter->params_cached, memory_order_acquire) &&
@@ -409,7 +427,11 @@ static void lens_update(void *data, obs_data_t *settings) {
     switch (new_mode) { EMULENS_MODES }
 #undef X
     obs_data_release(settings_copy);
-    clear_all_shared_texrenders(filter);
+    // Preserve the established history reset on settings updates, but
+    // defer the clear to an actual Vidicon render. Scratch passes overwrite
+    // their own targets and must not allocate on a settings edit.
+    if (new_mode == MODE_VIDICON)
+      filter->history_needs_clear = true;
     pthread_mutex_unlock(&filter->render_mutex);
     obs_leave_graphics();
 
@@ -460,39 +482,29 @@ static bool create_bloom_pyramid_buffers(struct lens_data *filter) {
   return bloom_pyramid_buffers_ready(filter);
 }
 
-static void clear_texrender_if_valid(gs_texrender_t *texrender, uint32_t width,
-                                     uint32_t height) {
-  if (!texrender)
-    return;
-  gs_texrender_reset(texrender);
-  if (gs_texrender_begin(texrender, width, height)) {
+// Only temporal feedback requires a pre-existing, initialized image.
+static bool clear_vidicon_history(struct lens_data *filter) {
+  for (size_t i = 0; i < 2; ++i) {
+    gs_texrender_t *target = filter->vidicon_history[i];
+    if (!target)
+      return false;
+    gs_texrender_reset(target);
+    if (!gs_texrender_begin_with_color_space(target, filter->allocated_width,
+                                             filter->allocated_height,
+                                             filter->allocated_space))
+      return false;
     struct vec4 black = {0};
     gs_clear(GS_CLEAR_COLOR, &black, 0.0f, 0);
-    gs_texrender_end(texrender);
-  } else {
-    EMULENS_LOG(LOG_DEBUG,
-                "clear_texrender_if_valid: gs_texrender_begin failed");
+    gs_texrender_end(target);
   }
-}
-
-static void clear_all_shared_texrenders(struct lens_data *filter) {
-  uint32_t w = filter->allocated_width ? filter->allocated_width : 1;
-  uint32_t h = filter->allocated_height ? filter->allocated_height : 1;
-  gs_texrender_t *targets[] = {
-      filter->texrenders[0],      filter->texrenders[1],
-      filter->vidicon_history[0], filter->vidicon_history[1],
-      filter->output_texrender,   filter->blur_h_buffer,
-      filter->blur_v_buffer,      filter->bloom_anam_h,
-      filter->bloom_anam_v,       filter->input_texrender,
-  };
-
-  for (size_t i = 0; i < sizeof(targets) / sizeof(targets[0]); i++)
-    clear_texrender_if_valid(targets[i], w, h);
+  filter->history_needs_clear = false;
+  return true;
 }
 
 static texrender_result_t
 recreate_texrenders_if_needed(struct lens_data *filter, uint32_t width,
-                              uint32_t height) {
+                              uint32_t height, enum gs_color_space space,
+                              int mode) {
   if (width == 0 || height == 0) {
     EMULENS_LOG_WARN("Invalid texrender dimensions: %ux%u", width, height);
     return TEXRENDER_FAILED;
@@ -515,7 +527,8 @@ recreate_texrenders_if_needed(struct lens_data *filter, uint32_t width,
       filter->input_texrender && filter->output_texrender &&
       filter->bloom_anam_h && filter->bloom_anam_v &&
       bloom_pyramid_buffers_ready(filter) &&
-      filter->allocated_width == width && filter->allocated_height == height) {
+      filter->allocated_width == width && filter->allocated_height == height &&
+      filter->allocated_space == space && filter->allocated_mode == mode) {
     filter->consecutive_thrash = 0;
     return TEXRENDER_NO_CHANGE;
   }
@@ -534,6 +547,7 @@ recreate_texrenders_if_needed(struct lens_data *filter, uint32_t width,
   filter->last_realloc_time = now;
 
   EMULENS_LOG(LOG_DEBUG, "Allocating GPU buffers for %ux%u", width, height);
+  const enum gs_color_format format = gs_get_format_from_space(space);
 
 #define RECREATE_RENDER(r)                                                     \
   do {                                                                         \
@@ -541,16 +555,37 @@ recreate_texrenders_if_needed(struct lens_data *filter, uint32_t width,
       gs_texrender_destroy(r);                                                 \
       r = NULL;                                                                \
     }                                                                          \
-    r = gs_texrender_create(GS_RGBA, GS_ZS_NONE);                              \
+    r = gs_texrender_create(format, GS_ZS_NONE);                                \
   } while (0)
 
-  RECREATE_RENDER(filter->texrenders[0]);
+  // A mode change does not invalidate a compatible capture or shared
+  // stateless output. Every consumer overwrites these targets before use.
+  // Retire the output on transitions to/from feedback, and still retire
+  // effect-specific backing so inactive passes do not occupy VRAM.
+  const bool compatible_mode_switch =
+      filter->allocated_width == width && filter->allocated_height == height &&
+      filter->allocated_space == space && filter->allocated_mode != mode;
+  const bool reuse_output = compatible_mode_switch &&
+      filter->allocated_mode != MODE_VIDICON && mode != MODE_VIDICON &&
+      filter->texrenders[0];
+  const bool reuse_input = compatible_mode_switch && filter->input_texrender;
+  if (reuse_output) {
+    if (gs_texrender_get_texture(filter->texrenders[0]))
+      atomic_fetch_add_explicit(&filter->mode_reused_targets, 1, memory_order_relaxed);
+  } else {
+    RECREATE_RENDER(filter->texrenders[0]);
+  }
   RECREATE_RENDER(filter->texrenders[1]);
   RECREATE_RENDER(filter->vidicon_history[0]);
   RECREATE_RENDER(filter->vidicon_history[1]);
   RECREATE_RENDER(filter->blur_h_buffer);
   RECREATE_RENDER(filter->blur_v_buffer);
-  RECREATE_RENDER(filter->input_texrender);
+  if (reuse_input) {
+    if (gs_texrender_get_texture(filter->input_texrender))
+      atomic_fetch_add_explicit(&filter->mode_reused_targets, 1, memory_order_relaxed);
+  } else {
+    RECREATE_RENDER(filter->input_texrender);
+  }
   RECREATE_RENDER(filter->output_texrender);
   RECREATE_RENDER(filter->bloom_anam_h);
   RECREATE_RENDER(filter->bloom_anam_v);
@@ -570,9 +605,80 @@ recreate_texrenders_if_needed(struct lens_data *filter, uint32_t width,
 
   filter->allocated_width = width;
   filter->allocated_height = height;
-  clear_all_shared_texrenders(filter);
+  filter->allocated_space = space;
+  filter->allocated_mode = mode;
+  filter->history_needs_clear = true;
   filter->consecutive_thrash = 0;
   return TEXRENDER_RESIZED;
+}
+
+static bool audio_optics_mode(int mode) {
+  return mode==MODE_HANDHELD||mode==MODE_STARBURST||mode==MODE_VIDICON;
+}
+
+static bool artwork_optics_mode(int mode) {
+  return mode==MODE_STARBURST||mode==MODE_LEAK||mode==MODE_BLOOM;
+}
+
+// The queued task holds a temporary consumer reference, so destruction
+// cannot invalidate filter storage during lookup or a provider call.
+static void audio_optics_poll(void *data) {
+  struct lens_data *filter=data;
+  char source[sizeof(filter->audio_source)],name[sizeof(filter->audio_filter)],artwork[sizeof(filter->artwork_source)];
+  pthread_mutex_lock(&filter->settings_mutex);
+  memcpy(source,filter->audio_source,sizeof(source));
+  memcpy(name,filter->audio_filter,sizeof(name));
+  memcpy(artwork,filter->artwork_source,sizeof(artwork));
+  const bool audio=audio_optics_mode(filter->audio_mode)&&source[0]&&name[0]&&filter->audio_depth;
+  const bool palette=artwork_optics_mode(filter->audio_mode)&&artwork[0]&&filter->artwork_strength;
+  const uint64_t generation=filter->audio_generation;
+  pthread_mutex_unlock(&filter->settings_mutex);
+  struct audio_optics_frame frame={0};
+  if(audio)audio_optics_read(source,name,&frame);
+  synapse_artwork_palette_v1 colors={0};
+  if(palette)artwork_optics_read(artwork,&colors);
+  pthread_mutex_lock(&filter->settings_mutex);
+  if(generation==filter->audio_generation){
+    filter->audio_frame=frame;
+    filter->artwork_frame=colors;
+  }
+  filter->audio_pending=false;
+  pthread_mutex_unlock(&filter->settings_mutex);
+  obs_source_release(filter->context);
+}
+
+static void audio_optics_tick(struct lens_data *filter) {
+  const uint64_t now=os_gettime_ns();
+  pthread_mutex_lock(&filter->settings_mutex);
+  const bool audio=audio_optics_mode(filter->audio_mode)&&filter->audio_source[0]&&
+      filter->audio_filter[0]&&filter->audio_depth;
+  const bool palette=artwork_optics_mode(filter->audio_mode)&&filter->artwork_source[0]&&filter->artwork_strength;
+  const bool poll=(audio||palette)&&!filter->audio_pending&&now>=filter->audio_next_poll;
+  if(poll){filter->audio_pending=true;filter->audio_next_poll=now+(audio?33000000ULL:100000000ULL);}
+  pthread_mutex_unlock(&filter->settings_mutex);
+  if(!poll)return;
+  if(!obs_in_task_thread(OBS_TASK_DESTROY)&&obs_source_get_ref(filter->context))
+    obs_queue_task(OBS_TASK_DESTROY,audio_optics_poll,filter,false);
+  else {
+    pthread_mutex_lock(&filter->settings_mutex);
+    filter->audio_pending=false;
+    pthread_mutex_unlock(&filter->settings_mutex);
+  }
+}
+
+// Caller owns settings_mutex. Invalid/stale data yields a neutral contribution.
+static float audio_optics_onset(const struct lens_data *filter,int mode,uint64_t now) {
+  const struct audio_optics_frame *f=&filter->audio_frame;
+  if(mode!=filter->audio_mode||!audio_optics_mode(mode)||!f->stamp||
+      now<f->stamp||now-f->stamp>500000000ULL)return 0.f;
+  float onset=f->contour[0];
+  if(filter->audio_band) {
+    if(!f->multiband)return 0.f;
+    onset=f->contour[filter->audio_band-1];
+  } else if(f->multiband) {
+    onset=fmaxf(onset,fmaxf(f->contour[1],f->contour[2]));
+  }
+  return clamp_float(onset,0.f,1.f)*(float)filter->audio_depth/100.f;
 }
 
 static void lens_tick(void *data, float seconds) {
@@ -581,6 +687,8 @@ static void lens_tick(void *data, float seconds) {
   struct lens_data *filter = data;
   if (atomic_load_explicit(&filter->destroying, memory_order_acquire))
     return;
+
+  audio_optics_tick(filter);
 
   int64_t add_ns = (int64_t)((double)seconds * 1000000000.0);
   int64_t current = emulens_atomic_load(&filter->elapsed_time_ns);
@@ -631,6 +739,55 @@ static void recache_params_after_compile(struct lens_data *filter) {
   }
 }
 
+// Read actual owned single-level color texture backing only, while the
+// graphics context is already held. No driver allocation or borrowed
+// upstream textures are counted. -1 denotes an unsupported/overflowing sum.
+static bool add_color_bytes(const gs_texture_t *texture, int64_t *sum) {
+  if (!texture)
+    return true;
+  const enum gs_color_format format = gs_texture_get_color_format(texture);
+  const uint32_t bpp = gs_get_format_bpp(format);
+  const uint64_t pixels = (uint64_t)gs_texture_get_width(texture) *
+                          gs_texture_get_height(texture);
+  if (!bpp || bpp % 8 || gs_is_compressed_format(format) ||
+      pixels > (uint64_t)(INT64_MAX - *sum) / (bpp / 8))
+    return false;
+  *sum += (int64_t)(pixels * (bpp / 8));
+  return true;
+}
+
+static void publish_color_bytes(struct lens_data *filter) {
+  gs_texrender_t *targets[] = {
+      filter->texrenders[0], filter->texrenders[1],
+      filter->vidicon_history[0], filter->vidicon_history[1],
+      filter->blur_h_buffer, filter->blur_v_buffer,
+      filter->input_texrender, filter->output_texrender,
+      filter->bloom_anam_h, filter->bloom_anam_v};
+  int64_t bytes = 0;
+  bool valid = add_color_bytes(filter->noise_tex, &bytes);
+  for (size_t i = 0; valid && i < OBS_COUNTOF(targets); ++i)
+    valid = add_color_bytes(targets[i] ? gs_texrender_get_texture(targets[i]) : NULL, &bytes);
+  for (size_t i = 0; valid && i < BLOOM_PYRAMID_LEVELS; ++i)
+    valid = add_color_bytes(filter->bloom_pyramid[i] ?
+        gs_texrender_get_texture(filter->bloom_pyramid[i]) : NULL, &bytes);
+  for (size_t i = 0; valid && i + 1 < BLOOM_PYRAMID_LEVELS; ++i)
+    valid = add_color_bytes(filter->bloom_upsample[i] ?
+        gs_texrender_get_texture(filter->bloom_upsample[i]) : NULL, &bytes);
+  emulens_atomic_store(&filter->owned_color_bytes, valid ? bytes : -1);
+}
+
+static void texture_memory(void *data, calldata_t *args) {
+  struct lens_data *filter = data;
+  calldata_set_int(args, "owned_color_bytes",
+                   emulens_atomic_load(&filter->owned_color_bytes));
+}
+
+static void resource_stats(void *data, calldata_t *args) {
+  struct lens_data *filter = data;
+  calldata_set_int(args, "reused_targets",
+                   emulens_atomic_load(&filter->mode_reused_targets));
+}
+
 static void *lens_create(obs_data_t *settings, obs_source_t *context) {
   struct lens_data *filter = bzalloc(sizeof(struct lens_data));
   if (!filter) {
@@ -647,6 +804,8 @@ static void *lens_create(obs_data_t *settings, obs_source_t *context) {
   pthread_mutexattr_destroy(&attr);
 
   filter->context = context;
+  atomic_init(&filter->mode_reused_targets, 0);
+  atomic_init(&filter->owned_color_bytes, -1);
   atomic_store_explicit(&filter->mode, MODE_VIDICON, memory_order_release);
   atomic_store_explicit(&filter->destroying, false, memory_order_release);
   atomic_store_explicit(&filter->params_cached, false, memory_order_release);
@@ -958,11 +1117,10 @@ static void *lens_create(obs_data_t *settings, obs_source_t *context) {
     return NULL;
   }
 
-  // Clear all texrenders to black so first-frame feedback modes
-  // (e.g. vidicon) blend against black rather than uninitialized data.
-  // clear_all_shared_texrenders uses allocated_width/height (zero at this
-  // point) with a 1-pixel fallback to TEXRENDER_CLEAR_SIZE.
-  clear_all_shared_texrenders(filter);
+  // Backing textures are allocated lazily by the passes that use them.
+  // Vidicon history is seeded at actual render dimensions before sampling.
+  filter->history_needs_clear = true;
+  publish_color_bytes(filter);
 
   // IMPORTANT: obs_leave_graphics() MUST precede lens_update(). The render
   // path updates shader params after leaving this explicit graphics context;
@@ -976,6 +1134,12 @@ static void *lens_create(obs_data_t *settings, obs_source_t *context) {
   lens_update(filter,
               settings); // lens_update handles the addref and assignment
 
+  proc_handler_add(obs_source_get_proc_handler(context),
+                   "void emulens_resource_stats_v1(out int reused_targets)",
+                   resource_stats, filter);
+  proc_handler_add(obs_source_get_proc_handler(context),
+                   "void mqr_texture_memory_v1(out int owned_color_bytes)",
+                   texture_memory, filter);
   emulens_inc_instances();
   EMULENS_LOG_OK("Filter instance created (mode=%d)", filter->mode);
   return filter;
@@ -1047,7 +1211,7 @@ static void lens_destroy(void *data) {
 //
 // capture_input_texture was inlined here. It has been replaced by
 // get_input_source() in src/obs-utils.c, which adds sRGB color-space
-// awareness via obs_source_process_filter_begin_with_color_space.
+// propagation via gs_texrender_begin_with_color_space.
 
 void bind_common_uniforms(struct lens_data *filter, gs_texture_t *source_tex,
                           uint32_t width, uint32_t height) {
@@ -1157,10 +1321,16 @@ static void lens_render(void *data, gs_effect_t *effect_in) {
     filter->thrash_backoff_ms = 0;
   }
 
-  // 2b. Ensure internal GPU buffers match the stable base dimensions.
-  if (base_w != filter->allocated_width || base_h != filter->allocated_height) {
+  // Snapshot mode under render_mutex; a mode switch retires the previous
+  // effect's private backing images rather than keeping unused scratch VRAM.
+  int mode = atomic_load_explicit(&filter->mode, memory_order_acquire);
+  // 2b. Match stable dimensions, color space and effect mode.
+  // A preview and an HDR output can request different spaces for one source.
+  const enum gs_color_space space = gs_get_color_space();
+  if (base_w != filter->allocated_width || base_h != filter->allocated_height ||
+      space != filter->allocated_space || mode != filter->allocated_mode) {
     texrender_result_t res =
-        recreate_texrenders_if_needed(filter, base_w, base_h);
+        recreate_texrenders_if_needed(filter, base_w, base_h, space, mode);
     if (res == TEXRENDER_FAILED) {
       if (filter->thrash_backoff_ms == 0)
         filter->thrash_backoff_ms = 200;
@@ -1169,28 +1339,36 @@ static void lens_render(void *data, gs_effect_t *effect_in) {
                                       ? 5000
                                       : filter->thrash_backoff_ms * 2;
       filter->render_suspended_until = os_gettime_ns() + backoff_ns;
+      publish_color_bytes(filter);
       pthread_mutex_unlock(&filter->render_mutex);
       obs_source_skip_video_filter(filter->context);
       return;
     }
   }
 
+  if (mode == MODE_VIDICON && filter->history_needs_clear &&
+      !clear_vidicon_history(filter)) {
+    publish_color_bytes(filter);
+    pthread_mutex_unlock(&filter->render_mutex);
+    obs_source_skip_video_filter(filter->context);
+    return;
+  }
+
   // 3. Capture the current source texture at base resolution
 
   if (!get_input_source(filter, base_w, base_h)) {
+    publish_color_bytes(filter);
     pthread_mutex_unlock(&filter->render_mutex);
     obs_source_skip_video_filter(filter->context);
     return;
   }
   gs_texture_t *source_tex = gs_texrender_get_texture(filter->input_texrender);
   if (!source_tex) {
+    publish_color_bytes(filter);
     pthread_mutex_unlock(&filter->render_mutex);
     obs_source_skip_video_filter(filter->context);
     return;
   }
-
-  // Snapshot mode atomically to ensure consistency across the frame.
-  int mode = atomic_load_explicit(&filter->mode, memory_order_acquire);
 
   // 4. Internal Strategy Rendering (at stable base resolution)
   // Re-bind params from cached settings every frame — shader params
@@ -1202,6 +1380,14 @@ static void lens_render(void *data, gs_effect_t *effect_in) {
       // Acquire cached settings for param re-binding.
       obs_data_t *settings = NULL;
       pthread_mutex_lock(&filter->settings_mutex);
+      const uint64_t now=os_gettime_ns();
+      filter->audio_onset=audio_optics_onset(filter,mode,now);
+      filter->artwork_amount=0;
+      if(mode==filter->audio_mode&&artwork_optics_mode(mode)&&space==GS_CS_SRGB&&
+          synapse_artwork_palette_valid(&filter->artwork_frame,now)){
+        filter->artwork_rgb=filter->artwork_frame.colors[filter->artwork_role];
+        filter->artwork_amount=(unsigned)filter->artwork_strength;
+      }
       if (filter->cached_settings) {
         settings = filter->cached_settings;
         obs_data_addref(settings);
@@ -1288,6 +1474,7 @@ static void lens_render(void *data, gs_effect_t *effect_in) {
     }
   }
 
+  publish_color_bytes(filter);
   pthread_mutex_unlock(&filter->render_mutex);
   if (!composite_ok)
     obs_source_skip_video_filter(filter->context);
@@ -1304,6 +1491,7 @@ lens_get_color_space(void *data, size_t count,
       GS_CS_SRGB,
       GS_CS_SRGB_16F,
       GS_CS_709_EXTENDED,
+      GS_CS_709_SCRGB,
   };
 
   /*

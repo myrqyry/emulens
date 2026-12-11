@@ -65,6 +65,7 @@ void bloom_update(struct lens_data *filter, obs_data_t *settings) {
                     P_BLOOM_ANAMORPHIC);
 
   uint32_t c_val = (uint32_t)obs_data_get_int(settings, P_BLOOM_COLOR);
+  c_val = emulens_artwork_mix(c_val, filter->artwork_rgb, filter->artwork_amount);
   struct vec4 c_vec;
   emulens_color_to_vec4(&c_vec, c_val);
   SET_PARAM_VEC4(filter->mode_params.bloom.color, &c_vec);
@@ -111,7 +112,8 @@ bloom_render_pass(struct lens_data *filter, gs_texrender_t *target,
     return NULL;
 
   gs_texrender_reset(target);
-  if (!gs_texrender_begin(target, output_width, output_height))
+  if (!gs_texrender_begin_with_color_space(target, output_width, output_height,
+                                           filter->allocated_space))
     return NULL;
 
   struct vec4 clear_color = {0};
@@ -205,7 +207,8 @@ gs_texture_t *bloom_render(struct lens_data *filter, gs_effect_t *effect,
   }
 
   gs_texrender_reset(extract_rt);
-  if (!gs_texrender_begin(extract_rt, width, height)) {
+  if (!gs_texrender_begin_with_color_space(extract_rt, width, height,
+                                           filter->allocated_space)) {
     EMULENS_LOG(LOG_DEBUG, "bloom: extract texrender begin failed");
     return NULL;
   }
@@ -244,7 +247,8 @@ gs_texture_t *bloom_render(struct lens_data *filter, gs_effect_t *effect,
 
     // Horizontal pass
     gs_texrender_reset(filter->bloom_anam_h);
-    if (!gs_texrender_begin(filter->bloom_anam_h, width, height)) {
+    if (!gs_texrender_begin_with_color_space(filter->bloom_anam_h, width, height,
+                                             filter->allocated_space)) {
       EMULENS_LOG(LOG_DEBUG, "bloom: anamorphic horizontal begin failed");
       return NULL;
     }
@@ -266,7 +270,8 @@ gs_texture_t *bloom_render(struct lens_data *filter, gs_effect_t *effect,
     // Vertical pass: scale radius to preserve anamorphic streak at low r
     float v_radius = fmaxf(r * 0.08f, MIN_BLUR_RADIUS);
     gs_texrender_reset(filter->bloom_anam_v);
-    if (!gs_texrender_begin(filter->bloom_anam_v, width, height)) {
+    if (!gs_texrender_begin_with_color_space(filter->bloom_anam_v, width, height,
+                                             filter->allocated_space)) {
       EMULENS_LOG(LOG_DEBUG, "bloom: anamorphic vertical begin failed");
       return NULL;
     }
@@ -302,7 +307,8 @@ gs_texture_t *bloom_render(struct lens_data *filter, gs_effect_t *effect,
   }
 
   gs_texrender_reset(output_buf);
-  if (!gs_texrender_begin(output_buf, width, height)) {
+  if (!gs_texrender_begin_with_color_space(output_buf, width, height,
+                                           filter->allocated_space)) {
     EMULENS_LOG(LOG_DEBUG, "bloom: combine texrender begin failed");
     return NULL;
   }

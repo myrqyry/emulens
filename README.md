@@ -372,6 +372,91 @@ Developed for the OBS Studio community.
 
 Film Grit includes an opt-in, highlight-driven film-halation control and Halation Stock preset. Existing Grit presets retain their appearance (halation off).
 
+### Compatible mode-switch texture reuse
+
+At unchanged dimensions and color space, switching optical effects
+retains the common input capture and (between non-Vidicon modes) the
+shared output target. Both are overwritten before reuse. Effect-specific
+scratch targets are still retired, and Vidicon feedback is seeded
+before use. Resolution and color-space changes retain the existing
+reallocation and failure-backoff policy.
+
+The native recovered-optics regression verifies actual input/output
+texture identity and two retained backing targets during a Diffusion
+to Diopter switch. HDR/SDR precision checks and the existing
+2 → 4 → 2 full-size target count across Diffusion, Vidicon and Diffusion
+also passed. The complete local CTest suite had 55 passes, no failures,
+and one optional obspython integration skip. This is an allocation
+lifecycle improvement, not a measured whole-frame speedup. Linux
+software OpenGL was used; cross-platform and physical GPU timing
+remain unqualified.
+
+#### Optional resource diagnostics
+
+The read-only source procedure
+`emulens_resource_stats_v1(out int reused_targets)` returns the
+instance's lifetime count of common backing textures retained across
+compatible effect-mode changes. The counter is atomic; the callback
+does not enter graphics or inspect live texture handles. It counts
+reuse events, not allocated bytes or GPU frame-time savings.
+Aftermarket can query it without linking EmuLensFX. The native
+recovered-optics test verified two reuse events via the procedure
+and the existing texture-identity checks. The complete local suite
+passed 55 tests with one optional obspython skip.
+
+#### Logical color texture memory
+
+The optional read-only source procedure
+`mqr_texture_memory_v1(out int owned_color_bytes)` publishes the
+last graphics-owned allocation snapshot as a signed byte count.
+A negative or unavailable result is not zero. The sum includes only
+this instance's actual single-level uncompressed color textures:
+noise, common targets, feedback, blur, anamorphic and Bloom pyramid
+targets. It excludes borrowed textures, driver padding, other GPU
+resources, temporary allocations and system memory. The atomic
+snapshot is updated at creation and after resource-mutating render
+paths, including failures; the reader never enters graphics.
+Inactive instances retain their last published size.
+
+The native 128-square optics regression measured 64 KiB at creation,
+192 KiB in SDR Diffusion, 320 KiB in HDR Diffusion and Vidicon,
+340.5 KiB in Bloom, and 192 KiB on return to Diffusion. Actual
+Aftermarket multi-module GUI qualification displayed 2.1 MiB
+(2162688 bytes) for a 512-square instance. All 55 local tests passed
+with one optional obspython skip. Logical bytes are not total VRAM;
+the bounded per-render metadata scan has not been timed separately.
+
+
+### Audio-reactive optics
+
+Handheld, Starburst and Vidicon can respond to local HyperDSP Transient
+telemetry. Select an audio input, filter, response band and reaction
+strength in **Audio reaction**. See [audio-reactive optics](docs/EFFECTS.md#audio-reactive-optics).
+Unavailable, stale or invalid telemetry is rejected before it can replace the caller snapshot. No HyperDSP installation is required for manual optics.
+
+### Beatmap artwork tint (Synapse)
+
+Starburst, Light Leak and Bloom can borrow the cached palette from a
+visible Rhythm Workshop key overlay. Enable the existing artwork panel
+or adaptive artwork colors on that overlay, then select it by name in
+the filter's **Beatmap artwork tint** group. Choose one of six palette
+roles and adjust Tint strength from 0–100%. Starburst uses its existing
+Colorize control. The selected color blends with the main manual tint
+in encoded sRGB, preserving manual alpha, saved settings, and all
+other optical controls. Light Leak's separate color-shift endpoint
+and Bloom's ghost color remain manual.
+
+The optional source is bound by UUID, so renaming it does not break the
+route. No separate sharing toggle, image analysis, download, or new
+thread is required: the existing off-render control task samples the
+producer. If the source is hidden, disabled, removed, its artwork is
+unavailable, or its observation is stale, the original tint is used.
+This initial contract applies to SDR sRGB rendering only.
+
+The real-module isolated OBS test can be run with
+`tests/verify-artwork-optics.sh <emulens.so> <jkps-overlay.so> <jkps-data> <jkps-test-dir>`.
+It uses Rhythm Workshop's deterministic loopback artwork fixture.
+
 ### Shared CI qualification candidate
 
 The OBS32/33 compatibility workflow uses the shared engine at [`d97fd3f`](https://github.com/myrqyry/obs-plugin-ci/commit/d97fd3ff0531454db589c60bdf1d83878304d43c)
