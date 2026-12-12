@@ -268,6 +268,19 @@ static void add_audio_optics_properties(obs_properties_t *props) {
   obs_properties_add_group(props,"group_audio_optics",obs_module_text("AudioModGroup"),OBS_GROUP_NORMAL,group);
 }
 
+static void add_timeline_optics_properties(obs_properties_t *props) {
+  obs_properties_t *group=obs_properties_create();
+  obs_property_t *signal=obs_properties_add_list(group,"timeline_signal",
+    obs_module_text("TimelineSignal"),OBS_COMBO_TYPE_LIST,OBS_COMBO_FORMAT_INT);
+  const char *names[]={"TimelineOff","TimelineAudience","TimelineBeat","TimelineAccent",
+    "TimelineVocal","TimelineLyric","TimelineChorus","TimelineBreakdown","TimelineFill","TimelineSilence"};
+  for(int i=0;i<10;++i)obs_property_list_add_int(signal,obs_module_text(names[i]),i);
+  obs_property_t *depth=obs_properties_add_int_slider(group,"timeline_depth",
+    obs_module_text("TimelineStrength"),0,100,1);
+  obs_property_int_set_suffix(depth,"%");
+  obs_property_set_long_description(depth,obs_module_text("TimelineTooltip"));
+  obs_properties_add_group(props,"group_timeline_optics",obs_module_text("TimelineGroup"),OBS_GROUP_NORMAL,group);
+}
 static bool artwork_optics_visible(enum emulens_mode mode) {
   return mode==MODE_STARBURST||mode==MODE_LEAK||mode==MODE_BLOOM;
 }
@@ -307,6 +320,8 @@ static bool effect_mode_modified(obs_properties_t *props, obs_property_t *p,
 
   obs_property_t *audio_group=obs_properties_get(props,"group_audio_optics");
   if(audio_group)obs_property_set_visible(audio_group,audio_optics_visible(selected_mode));
+  obs_property_t *timeline_group=obs_properties_get(props,"group_timeline_optics");
+  if(timeline_group)obs_property_set_visible(timeline_group,audio_optics_visible(selected_mode));
   obs_property_t *artwork_group=obs_properties_get(props,"group_artwork_palette");
   if(artwork_group)obs_property_set_visible(artwork_group,artwork_optics_visible(selected_mode));
   obs_property_t *presets_prop = obs_properties_get(props, UI_PRESET_LIST);
@@ -362,6 +377,7 @@ obs_properties_t *emulens_properties(void *data) {
 #undef X
 
   add_audio_optics_properties(props);
+  add_timeline_optics_properties(props);
   add_artwork_optics_properties(props);
 
   // Initialize visibility and presets for active mode
@@ -386,6 +402,7 @@ obs_properties_t *emulens_properties(void *data) {
   }
 
   obs_property_set_visible(obs_properties_get(props,"group_audio_optics"),audio_optics_visible(selected_mode));
+  obs_property_set_visible(obs_properties_get(props,"group_timeline_optics"),audio_optics_visible(selected_mode));
   obs_property_set_visible(obs_properties_get(props,"group_artwork_palette"),artwork_optics_visible(selected_mode));
   if (init_settings) {
     obs_property_t *list=obs_properties_get(props,"artwork_palette_source");
@@ -409,6 +426,8 @@ void emulens_get_defaults(obs_data_t *settings) {
   obs_data_set_default_string(settings,"audio_filter","HyperDSP Transient");
   obs_data_set_default_int(settings,"audio_band",0);
   obs_data_set_default_int(settings,"audio_depth",50);
+  obs_data_set_default_int(settings,"timeline_signal",0);
+  obs_data_set_default_int(settings,"timeline_depth",50);
   obs_data_set_default_string(settings,"artwork_palette_source","");
   obs_data_set_default_int(settings,"artwork_palette_role",0);
   obs_data_set_default_int(settings,"artwork_palette_strength",100);

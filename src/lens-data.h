@@ -431,6 +431,8 @@ struct lens_data {
   bool audio_pending;
   int audio_mode, audio_band, audio_depth;
   struct audio_optics_frame audio_frame;
+  int timeline_signal,timeline_depth;
+  struct timeline_optics_frame timeline_frame;
   char artwork_source[128];
   int artwork_role, artwork_strength;
   synapse_artwork_palette_v1 artwork_frame;

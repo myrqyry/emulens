@@ -529,6 +529,15 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
             "$<TARGET_FILE:test_audio_optics_gpu>" "$<TARGET_FILE:emulens>"
             "${CMAKE_CURRENT_SOURCE_DIR}/../data")
         set_tests_properties(AudioOpticsGpuRenderTest PROPERTIES TIMEOUT 60)
+        add_library(timeline-optics-fixture MODULE timeline-fixture.cpp)
+        target_include_directories(timeline-optics-fixture PRIVATE ../src ${OBS_INCLUDE_DIRS})
+        target_link_libraries(timeline-optics-fixture PRIVATE ${OBS_LIBRARIES})
+        set_target_properties(timeline-optics-fixture PROPERTIES PREFIX "" OUTPUT_NAME "timeline" LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/fixtures")
+        add_test(NAME TimelineOpticsGpuRenderTest COMMAND ${EMULENS_XVFB_RUN} -a
+            "$<TARGET_FILE:test_audio_optics_gpu>" "$<TARGET_FILE:emulens>"
+            "${CMAKE_CURRENT_SOURCE_DIR}/../data" "$<TARGET_FILE:timeline-optics-fixture>")
+        set_tests_properties(TimelineOpticsGpuRenderTest PROPERTIES TIMEOUT 60)
+
         add_executable(test_recovered_optics_gpu test_recovered_optics_gpu.cpp)
         target_include_directories(test_recovered_optics_gpu PRIVATE ${OBS_INCLUDE_DIRS})
         target_link_libraries(test_recovered_optics_gpu PRIVATE ${OBS_LIBRARIES})

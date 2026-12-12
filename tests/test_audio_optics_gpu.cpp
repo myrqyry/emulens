@@ -148,7 +148,7 @@ long energy(const Frame &f) {
 }
 } // namespace
 int main(int argc,char **argv) {
-  if((argc!=3&&argc!=5)||!obs_startup("en-US",nullptr,nullptr))return 2;
+  if((argc!=3&&argc!=4&&argc!=5)||!obs_startup("en-US",nullptr,nullptr))return 2;
   bool real=argc==5;
   obs_audio_info ai{};ai.samples_per_sec=48000;ai.speakers=SPEAKERS_STEREO;
   if(!obs_reset_audio(&ai))return 3;
@@ -213,6 +213,88 @@ int main(int argc,char **argv) {
   auto light=fixture(1),grid=fixture(3),dark=fixture(0);
   auto draw=[&](const Frame &pixels) {return capture(source,input,pixels);};
   auto update=[&](){obs_source_update(f,s);};
+  if(argc==4){
+    auto *props=obs_source_properties(f);
+    auto *group=obs_properties_get(props,"group_timeline_optics");
+    auto *signal=obs_properties_get(props,"timeline_signal");
+    bool controls=group&&obs_property_visible(group)&&signal&&obs_property_list_item_count(signal)==10&&
+        obs_properties_get(props,"timeline_depth");
+    if(group){
+      auto *preview=obs_data_create();
+      obs_data_set_int(preview,"mode",MODE_BOKEH);
+      obs_property_modified(obs_properties_get(props,"mode"),preview);
+      controls=controls&&!obs_property_visible(group);
+      obs_data_release(preview);
+    }
+    obs_properties_destroy(props);
+    if(!controls){std::cerr<<"TIMELINE_OPTICS_PROPERTIES=0\n";return 10;}
+    auto *defaults=obs_source_get_settings(f);
+    bool off=obs_data_get_int(defaults,"timeline_signal")==0;
+    obs_data_release(defaults);if(!off)return 23;
+    obs_data_set_int(s,"audio_depth",0);update();
+    const auto manual_base=draw(light);
+    obs_data_set_string(s,"audio_source","");obs_data_set_int(s,"audio_depth",0);
+    obs_data_set_int(s,"timeline_signal",1);obs_data_set_int(s,"timeline_depth",100);update();
+    const auto base=draw(light);
+    if(base!=manual_base)return 24;
+    if(!load(argv[3],argv[2]))return 11;
+    auto *peer=obs_get_module("timeline");
+    auto setMode=peer?reinterpret_cast<void(*)(int)>(os_dlsym(obs_get_module_lib(peer),"fixture_timeline_mode")):nullptr;
+    if(!setMode)return 12;
+    auto await=[&](const Frame &pixels,auto predicate,int count=12){
+      for(int i=0;i<count;++i)if(predicate(draw(pixels)))return true;
+      return false;
+    };
+    size_t star_delta=0;
+    auto active=[&](const Frame &p){star_delta=std::max(star_delta,changed(base,p));return star_delta>20;};
+    if(!await(light,active))return 13;
+    for(int state:{1,2,3}){
+      setMode(state);if(!await(light,[&](const Frame &p){return p==base;}))return 14;
+      setMode(0);if(!await(light,[&](const Frame &p){return changed(base,p)>20;}))return 15;
+    }
+    // Existing HyperDSP route at full strength is not amplified beyond
+    // the original optical parameter range by the second provider.
+    fixture_state=1;obs_data_set_string(s,"audio_source",obs_source_get_uuid(a));
+    obs_data_set_int(s,"audio_depth",100);obs_data_set_int(s,"timeline_signal",0);update();
+    const auto full_audio=draw(light);
+    if(changed(base,full_audio)<=20)return 25;
+    obs_data_set_int(s,"timeline_signal",1);update();
+    if(!await(light,[&](const Frame &p){return p==full_audio;}))return 26;
+    setMode(1);if(!await(light,[&](const Frame &p){return p==full_audio;}))return 27;
+    fixture_state=0;setMode(0);obs_data_set_int(s,"audio_depth",0);update();
+    obs_data_set_int(s,"timeline_signal",3);update();
+    if(!await(light,[&](const Frame &p){return changed(base,p)>20;}))return 16;
+    obs_data_set_int(s,"timeline_depth",0);update();
+    if(!await(light,[&](const Frame &p){return p==base;}))return 17;
+    obs_data_set_int(s,"timeline_depth",100);obs_data_set_int(s,"timeline_signal",999);update();
+    if(!await(light,[&](const Frame &p){return p==base;}))return 18;
+    obs_data_set_int(s,"mode",MODE_HANDHELD);
+    for(const char *key:{P_HAND_POS_AMP,P_HAND_ROT_AMP,P_HAND_ZOOM_AMP,P_HAND_BLUR_STATIC,P_HAND_FEATHER,P_HAND_INERTIA})
+      obs_data_set_double(s,key,0);
+    update();for(int i=0;i<8;++i)draw(grid);
+    auto hand_base=draw(grid);
+    obs_data_set_int(s,"timeline_signal",1);update();
+    size_t hand_delta=0;
+    if(!await(grid,[&](const Frame &p){hand_delta=std::max(hand_delta,changed(hand_base,p));return hand_delta>100;}))return 19;
+    setMode(3);if(!await(grid,[&](const Frame &p){return changed(hand_base,p)<10;},24))return 20;
+    obs_data_set_int(s,"mode",MODE_VIDICON);
+    for(const char *key:{P_VID_DECAY,P_VID_RED_LAG,P_VID_BLUE_LAG,P_VID_NOISE,P_VID_BEAM_PULL,P_VID_LAG_NONLINEAR,P_VID_REGISTER,P_VID_REGISTER_DRIFT,P_VID_SCANLINES,P_VID_HALATION,P_VID_HUM})
+      obs_data_set_double(s,key,0);
+    obs_data_set_bool(s,P_VID_COMET,false);obs_data_set_bool(s,P_VID_SMEAR_ENABLE,false);
+    obs_data_set_bool(s,P_VID_SOURCE_COLOR,true);obs_data_set_double(s,P_VID_BLEND,0);
+    update();draw(light);const auto manual=energy(draw(dark));
+    setMode(0);draw(light);draw(light);const auto trail=energy(draw(dark));
+    setMode(3);if(trail<=manual+1000||!await(dark,[&](const Frame &p){return energy(p)==manual;}))return 21;
+    auto *saved=obs_source_get_settings(f);
+    bool preserved=obs_data_get_double(saved,P_SB_INTENSITY)==0&&obs_data_get_double(saved,P_HAND_POS_AMP)==0&&obs_data_get_double(saved,P_VID_DECAY)==0;
+    obs_data_release(saved);
+    std::cout<<"TIMELINE_OPTICS star_delta="<<star_delta<<" hand_delta="<<hand_delta<<" trail="<<trail<<" manual="<<manual<<" preserved="<<preserved<<std::endl;
+    obs_set_output_source(0,nullptr);obs_set_output_source(1,nullptr);
+    obs_source_filter_remove(source,f);obs_source_filter_remove(a,h);
+    obs_source_release(f);obs_source_release(h);obs_source_release(source);obs_source_release(a);
+    obs_data_release(s);obs_data_release(hs);obs_wait_for_destroy_queue();obs_shutdown();
+    return preserved?0:22;
+  }
   auto baseline=draw(light);
   bool star=false,hand=false,vid=false,negative=true,stale=false,invalid=true,band=true,disabled=false,recovered=false,zero=false,removed=false,broad=true;
   size_t star_delta=0,hand_delta=0;long trail_energy=0,manual_energy=0;

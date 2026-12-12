@@ -375,6 +375,11 @@ static void lens_update(void *data, obs_data_t *settings) {
   filter->audio_depth=depth<0?0:depth>100?100:(int)depth;
   filter->audio_band=band<0||band>3?0:(int)band;
   filter->audio_mode=new_mode;
+  const int64_t signal=obs_data_get_int(settings_copy,"timeline_signal");
+  const int64_t timeline_depth=obs_data_get_int(settings_copy,"timeline_depth");
+  filter->timeline_signal=signal>=1&&signal<=9?(int)signal:0;
+  filter->timeline_depth=timeline_depth<0?0:timeline_depth>100?100:(int)timeline_depth;
+  filter->timeline_frame.stamp=0;
   snprintf(filter->artwork_source,sizeof(filter->artwork_source),"%s",obs_data_get_string(settings_copy,"artwork_palette_source"));
   const int64_t role=obs_data_get_int(settings_copy,"artwork_palette_role");
   const int64_t strength=obs_data_get_int(settings_copy,"artwork_palette_strength");
@@ -631,15 +636,19 @@ static void audio_optics_poll(void *data) {
   memcpy(artwork,filter->artwork_source,sizeof(artwork));
   const bool audio=audio_optics_mode(filter->audio_mode)&&source[0]&&name[0]&&filter->audio_depth;
   const bool palette=artwork_optics_mode(filter->audio_mode)&&artwork[0]&&filter->artwork_strength;
+  const int signal=audio_optics_mode(filter->audio_mode)&&filter->timeline_depth?filter->timeline_signal:0;
   const uint64_t generation=filter->audio_generation;
   pthread_mutex_unlock(&filter->settings_mutex);
   struct audio_optics_frame frame={0};
   if(audio)audio_optics_read(source,name,&frame);
+  struct timeline_optics_frame intent={0};
+  if(signal)timeline_optics_read(signal,&intent);
   synapse_artwork_palette_v1 colors={0};
   if(palette)artwork_optics_read(artwork,&colors);
   pthread_mutex_lock(&filter->settings_mutex);
   if(generation==filter->audio_generation){
     filter->audio_frame=frame;
+    filter->timeline_frame=intent;
     filter->artwork_frame=colors;
   }
   filter->audio_pending=false;
@@ -653,8 +662,9 @@ static void audio_optics_tick(struct lens_data *filter) {
   const bool audio=audio_optics_mode(filter->audio_mode)&&filter->audio_source[0]&&
       filter->audio_filter[0]&&filter->audio_depth;
   const bool palette=artwork_optics_mode(filter->audio_mode)&&filter->artwork_source[0]&&filter->artwork_strength;
-  const bool poll=(audio||palette)&&!filter->audio_pending&&now>=filter->audio_next_poll;
-  if(poll){filter->audio_pending=true;filter->audio_next_poll=now+(audio?33000000ULL:100000000ULL);}
+  const bool intent=audio_optics_mode(filter->audio_mode)&&filter->timeline_signal&&filter->timeline_depth;
+  const bool poll=(audio||palette||intent)&&!filter->audio_pending&&now>=filter->audio_next_poll;
+  if(poll){filter->audio_pending=true;filter->audio_next_poll=now+((audio||intent)?33000000ULL:100000000ULL);}
   pthread_mutex_unlock(&filter->settings_mutex);
   if(!poll)return;
   if(!obs_in_task_thread(OBS_TASK_DESTROY)&&obs_source_get_ref(filter->context))
@@ -1382,6 +1392,10 @@ static void lens_render(void *data, gs_effect_t *effect_in) {
       pthread_mutex_lock(&filter->settings_mutex);
       const uint64_t now=os_gettime_ns();
       filter->audio_onset=audio_optics_onset(filter,mode,now);
+      if(mode==filter->audio_mode&&audio_optics_mode(mode))
+        filter->audio_onset=clamp_float(filter->audio_onset+
+          timeline_optics_level(&filter->timeline_frame,filter->timeline_signal,now)*
+          (float)filter->timeline_depth/100.f,0.f,1.f);
       filter->artwork_amount=0;
       if(mode==filter->audio_mode&&artwork_optics_mode(mode)&&space==GS_CS_SRGB&&
           synapse_artwork_palette_valid(&filter->artwork_frame,now)){

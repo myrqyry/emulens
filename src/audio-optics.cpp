@@ -31,3 +31,32 @@ bool artwork_optics_read(const char *uuid,synapse_artwork_palette_v1 *out)
   if(!ok)*out={};
   return ok;
 }
+
+#include "shared/audience_envelope_v1.hpp"
+#include "shared/music_intent_v1.h"
+bool timeline_optics_read(int signal,struct timeline_optics_frame *out)
+{
+  *out={};
+  if(signal==1){
+    synapse::AudienceEnvelopeV1 frame{};
+    if(!synapse::read_audience_v1(frame))return false;
+    *out={frame.timestamp_ns,frame.level,signal};
+    return true;
+  }
+  if(signal<2||signal>=2+SYNAPSE_MUSIC_INTENT_FIELDS)return false;
+  auto *module=obs_get_module("timeline");
+  auto reader=module?reinterpret_cast<synapse_music_intent_reader_v1>(
+    os_dlsym(obs_get_module_lib(module),"timeline_music_intent_v1")):nullptr;
+  synapse_music_intent_v1 frame{};
+  if(!reader||!reader(&frame,sizeof(frame))||!synapse_music_intent_valid(&frame,os_gettime_ns()))return false;
+  *out={frame.timestamp_ns,frame.levels[signal-2],signal};
+  return true;
+}
+float timeline_optics_level(const struct timeline_optics_frame *f,int signal,uint64_t now)
+{
+  if(!f||signal!=f->signal||signal<1||signal>=2+SYNAPSE_MUSIC_INTENT_FIELDS||
+     !f->stamp||f->stamp>now||!std::isfinite(f->level)||f->level<0||f->level>1)return 0.f;
+  const auto age=now-f->stamp;
+  if(signal==1?age>synapse::audience_fresh_ns:age>=100000000ULL)return 0.f;
+  return f->level;
+}

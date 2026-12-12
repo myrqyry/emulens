@@ -434,6 +434,15 @@ telemetry. Select an audio input, filter, response band and reaction
 strength in **Audio reaction**. See [audio-reactive optics](docs/EFFECTS.md#audio-reactive-optics).
 Unavailable, stale or invalid telemetry is rejected before it can replace the caller snapshot. No HyperDSP installation is required for manual optics.
 
+### Timeline-reactive optics
+
+Handheld, Starburst and Vidicon also expose **Timeline reaction**.
+Select audience energy or one of eight authored musical-intent signals
+and set reaction strength (0–100%). No audio input is required. The
+Timeline contribution adds to the existing HyperDSP response, capped
+at full strength. Default Off, unavailable or stale data preserve
+the manual/audio response. See [audio-reactive optics](docs/EFFECTS.md#audio-reactive-optics).
+
 ### Beatmap artwork tint (Synapse)
 
 Starburst, Light Leak and Bloom can borrow the cached palette from a

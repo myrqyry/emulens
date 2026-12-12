@@ -171,3 +171,17 @@ instance polls at up to about 30 Hz; copied results are applied at
 render rate, not sample-clock scheduled. Real OBS/OpenGL tests exercise
 rendered output and fallback for all three modes. Sustained stream
 performance and Windows/macOS runtime remain unqualified.
+
+### Timeline reaction
+
+The same three optical modes can independently receive Timeline audience
+energy or authored musical intent (beat, accent, vocal phrase, lyric
+emphasis, chorus, breakdown, transition, silence tension). Select a
+signal and 0–100% strength in Timeline reaction; Off is the default.
+The normalized contribution adds to positive HyperDSP onset and is
+clamped to 0–1 before the existing mode-specific response. No audio
+UUID, additional analyzer, or mandatory peer is required. The existing
+single pending worker task polls at approximately 30 Hz when enabled;
+snapshots retain provider timestamps and expire at 750 ms for audience
+or before 100 ms for music intent. Saved manual controls remain intact.
+This is GUI-clock authored modulation, not sample-accurate timing.
