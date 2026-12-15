@@ -32,7 +32,8 @@ This repository contains a clean source snapshot. Its public Git history is inte
 ## Build and runtime qualification
 
 - OBS 32.1.0 or newer is required. A plugin built against a newer libobs SDK may not load on an older OBS.
-- Linux CI builds against the pinned OBS SDK, runs its real CTest suite including GPU-pixel tests, and stages the module, shader and 72 presets.
+- Linux CI builds against the pinned OBS SDK, runs its real CTest suite including GPU-pixel tests (57-case minimum; 58 registered in the December 15 local build), and stages the module, shader and 72 presets.
+- See the [current qualification checkpoint](SHARED_CI.md#december-15-2026-qualification-checkpoint) for the prior hosted failures, local regression evidence and MSVC C-source-specific atomic compile options.
 - Windows and macOS CI compile packages; this is not proof that the plugin loads or renders correctly on a real OBS installation on those platforms.
 - Isolated GPU rendering tests are not sustained stream-performance measurements.
 - Do not install tests into the everyday OBS profile or alter saved scenes.

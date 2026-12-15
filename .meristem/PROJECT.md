@@ -15,6 +15,7 @@ imperfections to intentionally stylized analog looks.
   compatibility; the public/display name is emulens.
 - OBS 32.1.0 or newer is required; a module built against a newer libobs SDK may
   not load on an older OBS installation.
+- The public catalog comprises 19 optical modes, 72 presets and 26 shader techniques. Optional HyperDSP, Timeline and Rhythm Workshop inputs fall back to manual settings when their providers are unavailable. Keep producer discovery and reads off the render thread.
 - Each effect's `default_<mode>.json` preset is expected to match its runtime
   defaults. Rendering uses OBS GPU resources and filter-chain targets, including
   upstream scaling/cropping filters.
@@ -47,6 +48,17 @@ Use the CTest/native and GPU suite plus Python installer/contract checks for
 local changes; use the release checklist's source-archive inspection before
 publishing source packages. CI builds Linux, Windows, and macOS, but compile or
 package success on Windows/macOS is not runtime-load/render qualification.
+
+## Qualification checkpoint (2026-12-15)
+
+At source revision 6db00fa, local OBS 32.2.0 SDK Release rebuild and
+57/58 CTests passed, with only optional OBS Python skipped. The staged
+75-file package, installer and caller layout contracts passed. The
+prior hosted baseline had a stale test-floor assertion; both Windows
+shared legs failed C atomics compilation. Source-specific MSVC C17
+and experimental atomics options address that compiler configuration;
+hosted confirmation is outstanding. See [shared CI](../docs/SHARED_CI.md).
+Keep private development and public source histories separate.
 
 ## Open structural uncertainty
 

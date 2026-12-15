@@ -89,6 +89,7 @@ The module name is `emulens`. Both the shared native workflow and OBS
 32.1.0 baseline enforce a 57-test Linux native/GPU floor. The separate
 baseline CI run for the same source checkpoint did not pass; see [baseline CI](https://github.com/myrqyry/emulens/actions/runs/45962930485)
 and [shared CI](docs/SHARED_CI.md) for the distinct verification paths.
+The [December 15 qualification checkpoint](docs/SHARED_CI.md#december-15-2026-qualification-checkpoint) records 57 passed native tests, one optional Python skip, and the prior hosted Windows atomic-support and baseline contract failures. The Windows correction requires hosted verification.
 The primary runtime evidence remains isolated Linux OBS/OpenGL tests.
 Windows/macOS native loading, optical parity, streaming frame times and HDR
 remain separate acceptance gates.
