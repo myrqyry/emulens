@@ -49,6 +49,14 @@ set(STRATEGY_SOURCES
     src/strategies/strategy-diffusion.c
     src/strategies/strategy-diopter.c)
 add_library(${CMAKE_PROJECT_NAME} MODULE)
+# Visual Studio may evaluate target-wide language expressions as C++
+# for mixed-language projects. Apply C17 atomics directly to C files.
+if(CMAKE_C_COMPILER_ID STREQUAL "MSVC")
+    set(_emulens_c_sources ${CORE_SOURCES} ${STRATEGY_SOURCES})
+    list(FILTER _emulens_c_sources INCLUDE REGEX "\\.c$")
+    set_property(SOURCE ${_emulens_c_sources} APPEND PROPERTY COMPILE_OPTIONS
+        /std:c17 /experimental:c11atomics)
+endif()
 # The user-facing OBS module reports the buildspec version, not the dev fallback.
 target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE PLUGIN_VERSION="${PROJECT_VERSION}")
 

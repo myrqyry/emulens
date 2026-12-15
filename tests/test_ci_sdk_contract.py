@@ -91,3 +91,8 @@ tests_cmake = (root / "tests/CMakeLists.txt").read_text()
 assert "find_package(libobs QUIET CONFIG)" in tests_cmake
 assert 'libobs_VERSION VERSION_LESS "32.1.0"' in tests_cmake
 assert "find_package(libobs 32.1 QUIET CONFIG)" not in tests_cmake
+
+# Visual Studio generators cannot reliably distinguish target-wide C/C++ options.
+assert "set_property(SOURCE ${_emulens_c_sources} APPEND PROPERTY COMPILE_OPTIONS" in root_cmake
+assert 'list(FILTER _emulens_c_sources INCLUDE REGEX "\\\\.c$")' in root_cmake
+assert "/experimental:c11atomics" in root_cmake
