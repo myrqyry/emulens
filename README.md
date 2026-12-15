@@ -85,17 +85,23 @@ Actual OBS renders using shipped defaults and selected presets.
 
 All eight platform/SDK jobs passed at source checkpoint `5f85e9b` in the [verified Actions run](https://github.com/myrqyry/emuLens/actions/runs/45962931025) (OBS 32.2.0 and 33.0.3; Linux x86_64, Windows x64, macOS Intel and Apple Silicon). The run produced eight downloadable test packages. Choose the package matching your installed OBS and architecture; CI artifacts are not tagged releases and may expire.
 
-The current module name is `emulens`. The shared native workflow retains
-the 56-test Linux native/GPU floor. The separate legacy CI run for the
-same source checkpoint did not pass; see [legacy CI](https://github.com/myrqyry/emulens/actions/runs/45962930485)
+The module name is `emulens`. Both the shared native workflow and OBS
+32.1.0 baseline enforce a 57-test Linux native/GPU floor. The separate
+baseline CI run for the same source checkpoint did not pass; see [baseline CI](https://github.com/myrqyry/emulens/actions/runs/45962930485)
 and [shared CI](docs/SHARED_CI.md) for the distinct verification paths.
 The primary runtime evidence remains isolated Linux OBS/OpenGL tests.
 Windows/macOS native loading, optical parity, streaming frame times and HDR
 remain separate acceptance gates.
 
-**Compatibility:** OBS 32.1.0+ is required for the legacy baseline, but
+**Compatibility:** OBS 32.1.0+ is required for the baseline, but
 a module compiled against a newer SDK may not load in an older OBS installation.
 Use the version-specific archive, not a renamed older module.
+
+The shared workflow is pinned to [`d97fd3f`](https://github.com/myrqyry/obs-plugin-ci/commit/d97fd3ff0531454db589c60bdf1d83878304d43c). Its engine handles SDK provisioning, compilation, staged-payload verification and archive readback. The caller adapters under `.github/scripts/` define project-specific rendering gates, assets and source selection.
+
+### Release candidates
+
+Use **Audit release candidate** (`.github/workflows/release-audit.yml`) to verify the exact successful shared CI artifacts without publishing. **Prepare release draft** (`.github/workflows/release-draft.yml`) creates a draft pre-release only after explicit redistribution review. Native runtime and ABI verification remain separate.
 
 ## Installation
 
@@ -195,7 +201,7 @@ still needs runtime verification on those platforms. Restart OBS afterward.
 1. Add a video or image source to a scene.
 2. Right-click the source → **Filters**.
 3. Click **+** → **emulens**.
-4. Choose an **Effect Type**.
+4. Choose an **Effect Mode**.
 5. Start from a preset or tune the visible controls directly.
 
 ### Effects
@@ -213,7 +219,7 @@ still needs runtime verification on those platforms. Restart OBS afterward.
 | **Mirage** | Layered mirrored/kaleidoscopic image echoes; large radius values reflect at image bounds instead of dropping samples to black | **Mirage: Glass Echo**, Mirage: Kaleidoscope, Mirage: Double Vision, Mirage: Split |
 | **Center Spot** | Clear center with an optical outer ring: Soft Diffusion, Diopter, or Radial Zoom | **Spot: Soft Spot**, Spot: Diopter, Spot: Diffusion, Spot: Radial Zoom |
 | **Bloom / Glow** | Multi-level bright-pass bloom with optional fixed lens contamination that scatters, veils, glints, refracts, ghosts, and supports anamorphic response | **Bloom: Clean Highlights**, Bloom: Halation, Bloom: Dusty Lens, Bloom: Night Glass, Bloom: Coated Glass |
-| **Pinhole** | Soft lensless-camera rendering with vignette, distortion, sepia, and grain | **Pinhole: Optical**, Pinhole: Classic, Pinhole: Album Print |
+| **Pinhole** | Soft lensless-camera rendering with diffraction softness, natural `cos^4` vignette falloff, sepia, and grain | **Pinhole: Optical**, Pinhole: Classic, Pinhole: Album Print |
 | **Polaroid** | Instant-film color response with softness, vignette, emulsion shift, development, grain, and bleed | **Polaroid: Fresh Pack**, Polaroid: Warm Pack, Polaroid: Expired Pack |
 | **Daguerreotype** | Silver-plate contrast, grain, tint, vignette, and edge softness | **Daguerreotype: Balanced Plate**, Daguerreotype: Polished Plate, Daguerreotype: Tarnished Plate |
 | **Technicolor 2-Strip** | Restricted red/cyan dye-transfer character with saturation, strip offset, and glow | **Technicolor: Balanced Two-Strip**, Technicolor: Two-Strip Print, Technicolor: Registration Slip |
@@ -231,6 +237,49 @@ information on Vidicon persistence, Bloom, Center Spot, Starburst, Mirage,
 Particles and water-on-lens effects.
 
 To reproduce the animations, see [Capture an effect showcase](docs/SHOWCASE.md).
+
+## Optional Synapse integrations
+
+These integrations are opt-in. Missing, disabled, stale or invalid providers leave manual optical settings intact.
+
+### Audio-reactive optics
+
+Handheld, Starburst and Vidicon can respond to local HyperDSP Transient
+telemetry. Select an audio input, filter, response band and reaction
+strength in **Audio reaction**. See [audio-reactive optics](docs/EFFECTS.md#audio-reactive-optics).
+Unavailable, stale or invalid telemetry is rejected before it can replace the caller snapshot. No HyperDSP installation is required for manual optics.
+
+### Timeline-reactive optics
+
+Handheld, Starburst and Vidicon also expose **Timeline reaction**.
+Select audience energy or one of eight authored musical-intent signals
+and set reaction strength (0–100%). No audio input is required. The
+Timeline contribution adds to the existing HyperDSP response, capped
+at full strength. Default Off, unavailable or stale data preserve
+the manual/audio response. See [Timeline reaction](docs/EFFECTS.md#timeline-reaction).
+
+### Beatmap artwork tint (Synapse)
+
+Starburst, Light Leak and Bloom can borrow the cached palette from a
+visible Rhythm Workshop key overlay. Enable the existing artwork panel
+or adaptive artwork colors on that overlay, then select it by name in
+the filter's **Beatmap artwork tint** group. Choose one of six palette
+roles and adjust Tint strength from 0–100%. Starburst uses its existing
+**Colorize Rays** control. The selected color blends with the main manual tint
+in encoded sRGB, preserving manual alpha, saved settings, and all
+other optical controls. Light Leak's separate color-shift endpoint
+and Bloom's ghost color remain manual.
+
+The optional source is bound by UUID, so renaming it does not break the
+route. No separate sharing toggle, image analysis, download, or new
+thread is required: the existing off-render control task samples the
+producer. If the source is hidden, disabled, removed, its artwork is
+unavailable, or its observation is stale, the original tint is used.
+This contract applies to SDR sRGB rendering only.
+
+The real-module isolated OBS test can be run with
+`tests/verify-artwork-optics.sh <emulens.so> <jkps-overlay.so> <jkps-data> <jkps-test-dir>`.
+It uses Rhythm Workshop's deterministic loopback artwork fixture.
 
 ## Building
 
@@ -327,7 +376,7 @@ emulens uses a strategy-per-effect architecture.
 - **Effect strategies** (`src/strategies/`) — one file per effect mode.
 - **UI** (`src/lens-ui.c`) — dynamic OBS properties, mode visibility, preset
   selection, and control ranges.
-- **Shaders** (`data/emulens.effect`) — effect uniforms and the 22 cached
+- **Shaders** (`data/emulens.effect`) — effect uniforms and the 26 cached
   techniques used by the strategies.
 - **Presets** (`data/presets/`) — 72 JSON files: 19 defaults + 53 alternates.
 - **Localization** (`data/locale/`) — property labels, tooltips, mode names,
@@ -361,17 +410,6 @@ particles, Mirage at large radius, Center Spot optical families,
 highlight-driven Starburst, large-radius bloom, Dusty Lens light response, and
 fixed-in-lens-space contamination.
 
-## License
-
-emulens is licensed under the GNU General Public License version 2 or later
-(`GPL-2.0-or-later`), matching OBS Studio's licensing. See [LICENSE](LICENSE).
-
-## Credits
-
-Developed for the OBS Studio community.
-
-Film Grit includes an opt-in, highlight-driven film-halation control and Halation Stock preset. Existing Grit presets retain their appearance (halation off).
-
 ### Compatible mode-switch texture reuse
 
 At unchanged dimensions and color space, switching optical effects
@@ -385,7 +423,7 @@ The native recovered-optics regression verifies actual input/output
 texture identity and two retained backing targets during a Diffusion
 to Diopter switch. HDR/SDR precision checks and the existing
 2 → 4 → 2 full-size target count across Diffusion, Vidicon and Diffusion
-also passed. The complete local CTest suite had 55 passes, no failures,
+also passed. At the texture-reuse verification checkpoint, the local CTest suite had 55 passes, no failures,
 and one optional obspython integration skip. This is an allocation
 lifecycle improvement, not a measured whole-frame speedup. Linux
 software OpenGL was used; cross-platform and physical GPU timing
@@ -399,9 +437,9 @@ instance's lifetime count of common backing textures retained across
 compatible effect-mode changes. The counter is atomic; the callback
 does not enter graphics or inspect live texture handles. It counts
 reuse events, not allocated bytes or GPU frame-time savings.
-Aftermarket can query it without linking EmuLensFX. The native
+Aftermarket can query it without linking emulens. The native
 recovered-optics test verified two reuse events via the procedure
-and the existing texture-identity checks. The complete local suite
+and the existing texture-identity checks. That checkpoint
 passed 55 tests with one optional obspython skip.
 
 #### Logical color texture memory
@@ -422,59 +460,15 @@ The native 128-square optics regression measured 64 KiB at creation,
 192 KiB in SDR Diffusion, 320 KiB in HDR Diffusion and Vidicon,
 340.5 KiB in Bloom, and 192 KiB on return to Diffusion. Actual
 Aftermarket multi-module GUI qualification displayed 2.1 MiB
-(2162688 bytes) for a 512-square instance. All 55 local tests passed
+(2162688 bytes) for a 512-square instance. The memory-diagnostics checkpoint passed 55 tests
 with one optional obspython skip. Logical bytes are not total VRAM;
 the bounded per-render metadata scan has not been timed separately.
 
+## License
 
-### Audio-reactive optics
+emulens is licensed under the GNU General Public License version 2 or later
+(`GPL-2.0-or-later`), matching OBS Studio's licensing. See [LICENSE](LICENSE).
 
-Handheld, Starburst and Vidicon can respond to local HyperDSP Transient
-telemetry. Select an audio input, filter, response band and reaction
-strength in **Audio reaction**. See [audio-reactive optics](docs/EFFECTS.md#audio-reactive-optics).
-Unavailable, stale or invalid telemetry is rejected before it can replace the caller snapshot. No HyperDSP installation is required for manual optics.
+## Credits
 
-### Timeline-reactive optics
-
-Handheld, Starburst and Vidicon also expose **Timeline reaction**.
-Select audience energy or one of eight authored musical-intent signals
-and set reaction strength (0–100%). No audio input is required. The
-Timeline contribution adds to the existing HyperDSP response, capped
-at full strength. Default Off, unavailable or stale data preserve
-the manual/audio response. See [audio-reactive optics](docs/EFFECTS.md#audio-reactive-optics).
-
-### Beatmap artwork tint (Synapse)
-
-Starburst, Light Leak and Bloom can borrow the cached palette from a
-visible Rhythm Workshop key overlay. Enable the existing artwork panel
-or adaptive artwork colors on that overlay, then select it by name in
-the filter's **Beatmap artwork tint** group. Choose one of six palette
-roles and adjust Tint strength from 0–100%. Starburst uses its existing
-Colorize control. The selected color blends with the main manual tint
-in encoded sRGB, preserving manual alpha, saved settings, and all
-other optical controls. Light Leak's separate color-shift endpoint
-and Bloom's ghost color remain manual.
-
-The optional source is bound by UUID, so renaming it does not break the
-route. No separate sharing toggle, image analysis, download, or new
-thread is required: the existing off-render control task samples the
-producer. If the source is hidden, disabled, removed, its artwork is
-unavailable, or its observation is stale, the original tint is used.
-This initial contract applies to SDR sRGB rendering only.
-
-The real-module isolated OBS test can be run with
-`tests/verify-artwork-optics.sh <emulens.so> <jkps-overlay.so> <jkps-data> <jkps-test-dir>`.
-It uses Rhythm Workshop's deterministic loopback artwork fixture.
-
-### Shared CI qualification candidate
-
-The OBS32/33 compatibility workflow uses the shared engine at [`d97fd3f`](https://github.com/myrqyry/obs-plugin-ci/commit/d97fd3ff0531454db589c60bdf1d83878304d43c)
-for SDK provisioning, compilation, staging verification and archive
-readback. Project-specific rendering/functional gates, asset rules and
-source selection remain in the small caller hooks. The original OBS31
-workflow remains available until the replacement is qualified. This
-candidate needs hosted qualification on Windows and macOS as well as Linux.
-
-### Release candidates
-
-Use **Audit release candidate** to verify the exact successful shared CI artifacts without publishing. **Prepare release draft** creates a draft pre-release only after explicit redistribution review. Native runtime and ABI verification remain separate.
+Developed for the OBS Studio community.

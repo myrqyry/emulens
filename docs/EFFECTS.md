@@ -125,12 +125,12 @@ refocus operation.
 
 Film Grit's optional halation scatters alpha-weighted light from bright neighbors
 into a warm-red secondary exposure. Existing grit settings retain their prior
-values, with halation disabled. The new Halation Stock preset enables it.
+values, with halation disabled. The **Grit: Halation Stock** preset enables it.
 
 Linux OBS/OpenGL tests exercise these effects through actual filter settings
 and captured pixel output, including disabled identity, threshold suppression,
 clear-region preservation, radius response and no opaque-fixture alpha changes.
-The native render pipeline now retains the OBS destination color space and
+The native render pipeline retains the OBS destination color space and
 uses floating-point intermediates for high-precision SDR and HDR. An actual
 OpenGL pixel regression verifies exact neutral Diffusion output in scRGB
 (including values above SDR white) and high-precision SDR, including format
@@ -185,3 +185,20 @@ single pending worker task polls at approximately 30 Hz when enabled;
 snapshots retain provider timestamps and expire at 750 ms for audience
 or before 100 ms for music intent. Saved manual controls remain intact.
 This is GUI-clock authored modulation, not sample-accurate timing.
+
+### Beatmap artwork tint
+
+Starburst, Light Leak and Bloom expose a **Beatmap artwork tint** group
+for optional palette tinting from a visible Rhythm Workshop key overlay
+(`jkps.key-overlay`). Enable the artwork panel or adaptive artwork colors
+on the overlay, select the source, choose one of six palette roles
+(Artwork accent, Surface, Secondary, Tonal accent, Highlight, Text), and
+set **Tint strength** (0–100%). The selected encoded sRGB color blends
+with the primary manual tint while preserving manual alpha and saved
+settings. Starburst requires **Colorize Rays**. Light Leak's separate
+color-shift endpoint and Bloom's ghost color remain manual.
+
+The source is bound by UUID, so renaming it preserves the route. Sampling
+runs on the existing off-render control task and applies to SDR sRGB
+rendering only. Missing, hidden, disabled, removed or stale artwork
+falls back to the manual tint.

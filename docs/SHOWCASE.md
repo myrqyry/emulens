@@ -8,7 +8,7 @@ the normal OBS scene collection. Build using a configured native OBS SDK first.
     python3 tools/capture-showcase.py input.gif output-previews
 
 The output directory must be new. Output includes a clean reference, one
-animation and one matching still per mode, a labeled three-column contact sheet, capture logs, and a manifest
+animation and one matching still for each of the 17 showcase modes (0–16), a labeled three-column contact sheet, capture logs, and a manifest
 recording the exact runtime default or shipped preset, module and shader digests.
 By default the filter is created with only its mode set; use `--named` to
 render the alternate showcase presets instead. Input is

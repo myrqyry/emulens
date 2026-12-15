@@ -74,7 +74,8 @@ assert workflow.count("runs-on: ubuntu-24.04") >= 3
 obs33_workflow = (root / ".github/workflows/obs33-compatibility.yml").read_text()
 assert "profile: full" in obs33_workflow
 assert "driver: caller" in obs33_workflow
-assert "minimum-tests: 56" in obs33_workflow
+assert "minimum-tests: 57" in obs33_workflow
+assert 'assert len(cases) >= 57' in workflow, "Baseline must enforce the same native test floor"
 assert "source-package: true" in obs33_workflow
 windows_helpers = (root / "cmake/windows/helpers.cmake").read_text()
 assert 'DESTINATION "${target}/bin/64bit"' in windows_helpers

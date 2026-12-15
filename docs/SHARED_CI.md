@@ -1,11 +1,15 @@
 # Shared OBS CI qualification
 
-The shared reusable workflow is pinned to obs-plugin-ci 70ce37b. Its full
-matrix builds OBS 32.2.0 and 33.0.3 for Linux x86-64, Windows x64 and native
-macOS ARM64/Intel. The caller adapter owns SDK provisioning, effect assets
-and packaging. This replaces the OBS33.0.1 compile-only workflow, not the
-existing OBS32.1.0 minimum-version baseline. Both pipelines run during
-qualification. No release is published.
+The shared reusable workflow is pinned to obs-plugin-ci `d97fd3f`
+(`d97fd3ff0531454db589c60bdf1d83878304d43c`). Its full matrix builds OBS
+32.2.0 and 33.0.3 for Linux x86-64, Windows x64 and native macOS
+ARM64/Intel. The caller adapter owns SDK provisioning, effect assets
+and packaging. The OBS 32.1.0 minimum-version baseline
+(`.github/workflows/ci.yml`) runs separately. Release-candidate verification
+(`release-audit.yml`) and draft creation (`release-draft.yml`) are pinned
+to obs-plugin-ci `27cb7d7`
+(`27cb7d756453c3579fdc195c358761a59bff2c1d`). Neither building nor auditing
+an archive publishes a release.
 
 Linux builds the pinned SDK with OpenGL, runs the nested CTest suite
 (minimum 57 cases, mandatory named GPU/optical and memory tests, only the
@@ -27,16 +31,17 @@ describes the Linux OBS32 binary package. Existing CPack canary tests
 and traditional installers remain unchanged. Do not remove OBS32.1.0
 baseline coverage until an equivalent shared minimum-version leg exists.
 
-Hosted baseline 45908543420 passed all five jobs at 887b290; all three
+Historical qualification: hosted baseline 45908543420 passed all five jobs at 887b290; all three
 downloaded runtime artifacts had all 63 assets (Windows CRLF only),
 and the CPack source contained 232 verified entries. OBS33.0.1 run
-45908543329 passed but had no artifact. Shared matrix qualification
-is pending. Existing baseline artifacts lacked a bundled LICENSE and
+45908543329 passed but had no artifact. The shared matrix passed at source checkpoint `5f85e9b` in
+[run 45962931025](https://github.com/myrqyry/emuLens/actions/runs/45962931025);
+that result applies to that checkpoint, not subsequent source changes. Existing baseline artifacts lacked a bundled LICENSE and
 included Windows PDBs; the shared packages correct those issues.
 
-Local qualification: native installed OBS 32.2.0 SDK build, 53 of 54
+Historical local qualification: native installed OBS 32.2.0 SDK build, 53 of 54
 CTest cases passed (only optional OBS-Python skipped), all six installer
 safety cases passed, shared package contract tests passed. The staged
 Linux32 archive has 65 regular files: the module, license, and all 63
 runtime assets. OBS33 layout was checked using the same local binary;
-actual OBS33 compilation and native Windows/macOS qualification await CI.
+subsequent shared CI compilation is recorded above; native Windows/macOS runtime qualification remains separate.
